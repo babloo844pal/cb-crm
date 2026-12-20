@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { AppUser, Location } from '../lib/types';
 import { AuthModal } from './AuthModal';
 import { ThemeToggle } from './ThemeToggle';
@@ -24,8 +24,6 @@ interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   currentUser: AppUser;
-  setCurrentUser: (user: AppUser) => void;
-  availableUsers: AppUser[];
   locations: Location[];
   selectedLocationFilter: string;
   setSelectedLocationFilter: (locId: string) => void;
@@ -34,51 +32,44 @@ interface HeaderProps {
   expiringCount: number;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
+  onSignOut: () => Promise<void>;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   currentUser,
-  setCurrentUser,
-  availableUsers,
   locations,
   searchTerm,
   setSearchTerm,
   expiringCount,
   mobileMenuOpen,
   setMobileMenuOpen,
+  onSignOut,
 }) => {
-  const [currentDateStr, setCurrentDateStr] = useState('Today');
-  const isAdmin = currentUser.role === 'ADMIN';
-  const isManager = currentUser.role === 'MANAGER';
-  const isOperator = currentUser.role === 'OPERATOR';
-
-  useEffect(() => {
-    setCurrentDateStr(
+  const currentDateStr = useSyncExternalStore(
+    () => () => {},
+    () =>
       new Date().toLocaleDateString('en-IN', {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
-      })
-    );
-  }, []);
+      }),
+    () => 'Today'
+  );
+  const isAdmin = currentUser.role === 'ADMIN';
+  const isOperator = currentUser.role === 'OPERATOR';
 
-  // Role-based Nav Items
   let navItems: {
     id: string;
     label: string;
-    icon: any;
+    icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }[] = [];
 
   if (isOperator) {
-    // Operator can ONLY attend New Booking functionality
-    navItems = [
-      { id: 'booking', label: 'New Booking', icon: UserPlus },
-    ];
+    navItems = [{ id: 'booking', label: 'New Booking', icon: UserPlus }];
   } else {
-    // Admin and Manager can access Dashboard, Booking, Plot Map, Subscriptions, Audit
     navItems = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'booking', label: 'New Booking', icon: UserPlus },
@@ -190,9 +181,8 @@ export const Header: React.FC<HeaderProps> = ({
 
           <AuthModal
             currentUser={currentUser}
-            setCurrentUser={setCurrentUser}
-            availableUsers={availableUsers}
             locations={locations}
+            onSignOut={onSignOut}
           />
         </div>
       </div>

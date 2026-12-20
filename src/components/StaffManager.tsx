@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AppUser, Location, UserRole } from '../lib/types';
+import { AppUser, Location } from '../lib/types';
 import {
   UserCheck,
   UserPlus,
@@ -16,7 +16,7 @@ import {
 interface StaffManagerProps {
   users: AppUser[];
   locations: Location[];
-  onInviteStaff: (newUser: AppUser) => void;
+  onInviteStaff: (newUser: AppUser) => Promise<void>;
   onRemoveUser: (uid: string) => void;
 }
 
@@ -30,32 +30,46 @@ export const StaffManager: React.FC<StaffManagerProps> = ({
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState<'MANAGER' | 'OPERATOR'>('MANAGER');
-  const [locationId, setLocationId] = useState(locations[0]?.id || 'LOC-1');
+  const [locationId, setLocationId] = useState(locations[0]?.id || '');
   const [inviteSent, setInviteSent] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleInvite = (e: React.FormEvent) => {
+  const effectiveLocationId = locationId || locations[0]?.id || '';
+
+  const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    if (!email || submitting) return;
+
+    setInviteError(null);
+    setSubmitting(true);
 
     const newUser: AppUser = {
-      uid: `USR-${role}-${Math.floor(100 + Math.random() * 900)}`,
-      email,
-      displayName: displayName || email.split('@')[0],
+      uid: 'NEW',
+      email: email.trim().toLowerCase(),
+      displayName: displayName.trim() || email.split('@')[0],
       role,
-      assignedLocationId: locationId,
-      invitedBy: 'admin@cb-crm.com',
+      assignedLocationId: effectiveLocationId,
       status: 'INVITED',
     };
 
-    onInviteStaff(newUser);
-    setInviteSent(true);
-    setTimeout(() => {
-      setInviteSent(false);
-      setShowInviteModal(false);
-      setEmail('');
-      setDisplayName('');
-      setRole('MANAGER');
-    }, 1800);
+    try {
+      await onInviteStaff(newUser);
+      setInviteSent(true);
+      setTimeout(() => {
+        setInviteSent(false);
+        setShowInviteModal(false);
+        setEmail('');
+        setDisplayName('');
+        setRole('MANAGER');
+      }, 1500);
+    } catch (err) {
+      setInviteError(
+        err instanceof Error ? err.message : 'Unable to invite staff member.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -114,7 +128,15 @@ export const StaffManager: React.FC<StaffManagerProps> = ({
                 </p>
               </div>
             ) : (
-              <form onSubmit={handleInvite} className="space-y-4 text-xs">
+              <form onSubmit={(e) => void handleInvite(e)} className="space-y-4 text-xs">
+                {inviteError && (
+                  <div
+                    role="alert"
+                    className="bg-rose-50 border border-rose-200 text-rose-900 rounded-xl p-3 text-xs font-medium"
+                  >
+                    {inviteError}
+                  </div>
+                )}
                 <div>
                   <label
                     htmlFor="staff-email"
@@ -190,7 +212,7 @@ export const StaffManager: React.FC<StaffManagerProps> = ({
                   </label>
                   <select
                     id="staff-branch"
-                    value={locationId}
+                    value={effectiveLocationId}
                     onChange={(e) => setLocationId(e.target.value)}
                     className="w-full min-h-[44px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-2 text-[#1E293B] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white cursor-pointer"
                   >

@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { NamePlateSubscription } from '../lib/types';
 import { SubscriptionFilterPeriod } from './Dashboard';
-import { Tag, Send, RefreshCw, Search, CheckCircle2, X } from 'lucide-react';
+import { Tag, Send, RefreshCw, Search, CheckCircle2, X, Loader2 } from 'lucide-react';
 
 interface NamePlateSubscriptionsProps {
   subscriptions: NamePlateSubscription[];
-  onRenew: (subId: string) => void;
+  onRenew: (subId: string) => Promise<void>;
+  onLogReminder?: (subId: string) => Promise<void>;
   initialFilterPeriod?: SubscriptionFilterPeriod;
   globalSearchTerm?: string;
 }
@@ -15,25 +16,19 @@ interface NamePlateSubscriptionsProps {
 export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
   subscriptions,
   onRenew,
+  onLogReminder,
   initialFilterPeriod = 'ALL',
   globalSearchTerm = '',
 }) => {
   const [filterPeriod, setFilterPeriod] = useState<SubscriptionFilterPeriod>(initialFilterPeriod);
-  const [searchTerm, setSearchTerm] = useState(globalSearchTerm);
+  const [searchTerm, setSearchTerm] = useState('');
   const [sentWhatsappId, setSentWhatsappId] = useState<string | null>(null);
+  const [renewingId, setRenewingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setFilterPeriod(initialFilterPeriod);
-  }, [initialFilterPeriod]);
-
-  useEffect(() => {
-    if (globalSearchTerm !== undefined) {
-      setSearchTerm(globalSearchTerm);
-    }
-  }, [globalSearchTerm]);
+  const effectiveSearchTerm = searchTerm || globalSearchTerm;
 
   const filtered = subscriptions.filter((sub) => {
-    const q = searchTerm.toLowerCase().trim();
+    const q = effectiveSearchTerm.toLowerCase().trim();
     const matchesSearch =
       !q ||
       sub.petName.toLowerCase().includes(q) ||
@@ -54,10 +49,24 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
 
   const handleSendWhatsappReminder = (sub: NamePlateSubscription) => {
     setSentWhatsappId(sub.id);
-    const msg = `Dear ${sub.customerName}, your Name Plate Subscription for ${sub.petName} (Plot ${sub.plotNumber}) expires on ${sub.expiryDate}. Please renew ₹5,000 via WhatsApp link: https://cb-crm.internal/pay?sub=${sub.id}`;
-    const url = `https://wa.me/${sub.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank');
+    const digitsOnly = sub.whatsappNumber.replace(/[^0-9]/g, '');
+    const msg = `Dear ${sub.customerName}, your Name Plate Subscription for ${sub.petName} (Plot ${sub.plotNumber}, Tag ${sub.tagSerial}) expires on ${sub.expiryDate}. Please contact Peaceful Paws Memorial to complete your annual ₹5,000 renewal.`;
+    const url = `https://wa.me/${digitsOnly}?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    if (onLogReminder) {
+      void onLogReminder(sub.id);
+    }
     setTimeout(() => setSentWhatsappId(null), 4000);
+  };
+
+  const handleRenewClick = async (subId: string) => {
+    if (renewingId) return;
+    setRenewingId(subId);
+    try {
+      await onRenew(subId);
+    } finally {
+      setRenewingId(null);
+    }
   };
 
   return (
@@ -81,7 +90,11 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
 
       {/* Filter Toolbar Tabs */}
       <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Subscription expiry filters">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="tablist"
+          aria-label="Subscription expiry filters"
+        >
           {[
             { id: 'ALL', label: 'All Subscriptions' },
             { id: '1d', label: 'Expiring 1 Day' },
@@ -178,7 +191,9 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
 
                     <td className="p-4">
                       <div className="font-bold text-[#1E293B]">{sub.customerName}</div>
-                      <div className="text-[#64748B] text-[11px] font-mono">{sub.whatsappNumber}</div>
+                      <div className="text-[#64748B] text-[11px] font-mono">
+                        {sub.whatsappNumber}
+                      </div>
                     </td>
 
                     <td className="p-4 font-bold text-[#475569] font-mono">
@@ -188,14 +203,18 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
                     <td className="p-4 font-mono font-bold text-amber-800">
                       {sub.expiryDate}
                       <span className="block text-[10px] text-[#64748B] font-sans font-medium">
-                        ({sub.daysUntilExpiry} days remaining)
+                        {sub.daysUntilExpiry < 0
+                          ? `(Expired ${Math.abs(sub.daysUntilExpiry)} days ago)`
+                          : `(${sub.daysUntilExpiry} days remaining)`}
                       </span>
                     </td>
 
                     <td className="p-4">
                       <span
                         className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                          sub.isAllottedToday
+                          sub.daysUntilExpiry < 0
+                            ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                            : sub.isAllottedToday
                             ? 'bg-purple-50 text-purple-800 border border-purple-200'
                             : sub.isRenewedToday
                             ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200'
@@ -204,7 +223,9 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
                             : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                         }`}
                       >
-                        {sub.isAllottedToday
+                        {sub.daysUntilExpiry < 0
+                          ? 'Expired'
+                          : sub.isAllottedToday
                           ? 'Allotted Today'
                           : sub.isRenewedToday
                           ? 'Renewed Today'
@@ -236,11 +257,16 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => onRenew(sub.id)}
-                          className="min-h-[38px] px-3 py-1.5 bg-[#EA580C] hover:bg-[#C2410C] text-white rounded-xl font-bold text-xs transition-colors inline-flex items-center space-x-1.5 cursor-pointer whitespace-nowrap shadow-2xs"
+                          disabled={renewingId === sub.id}
+                          onClick={() => void handleRenewClick(sub.id)}
+                          className="min-h-[38px] px-3 py-1.5 bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white rounded-xl font-bold text-xs transition-colors inline-flex items-center space-x-1.5 cursor-pointer whitespace-nowrap shadow-2xs"
                         >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Renew ₹5,000</span>
+                          {renewingId === sub.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          )}
+                          <span>Renew +1 Yr</span>
                         </button>
                       </div>
                     </td>

@@ -31,11 +31,15 @@ import {
   Package,
   Check,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
-import QRCode from 'qrcode';
+import type { CreateBookingInput } from '../lib/apiClient';
 
 interface CustomerBookingProps {
-  onAddBooking: (booking: CustomerBooking, subscription?: NamePlateSubscription) => void;
+  onCreateBooking: (
+    input: CreateBookingInput
+  ) => Promise<{ booking: CustomerBooking; subscription?: NamePlateSubscription }>;
+  existingBookings?: CustomerBooking[];
   setActiveTab: (tab: string) => void;
   services: ServiceItem[];
   combos: ComboPackage[];
@@ -43,13 +47,9 @@ interface CustomerBookingProps {
   currentUser: AppUser;
 }
 
-const generateBookingId = () => `BKG-${Math.floor(1000 + Math.random() * 9000)}`;
-const generateReceiptNo = () => `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-const generateSubId = () => `SUB-${Math.floor(5000 + Math.random() * 4000)}`;
-const generateTagSerial = () => `NPT-${Math.floor(10000 + Math.random() * 89999)}`;
-
 export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
-  onAddBooking,
+  onCreateBooking,
+  existingBookings = [],
   setActiveTab,
   services,
   combos,
@@ -80,6 +80,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   // Slide Wizard Step State: 1 | 2 | 3 | 4
   const [currentSlide, setCurrentSlide] = useState<number>(1);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Customer Form State (Slide 1)
   const [customerName, setCustomerName] = useState('');
@@ -96,7 +97,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   // Plot Details State (Slide 2 - for Burial only)
   const [plotSector, setPlotSector] = useState('Sector A');
   const [plotRow, setPlotRow] = useState('A1');
-  const [plotSeat, setPlotSeat] = useState('05');
+  const [plotSeat, setPlotSeat] = useState('01');
 
   // Filter Combos & Standalone Services by selected serviceType
   const availableCombos = combos.filter((c) => {
@@ -205,9 +206,27 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
         setValidationError('Please enter pet name.');
         return;
       }
-      if (serviceType === 'BURIAL' && !plotSeat.trim()) {
-        setValidationError('Please enter plot seat number.');
-        return;
+      if (serviceType === 'BURIAL') {
+        if (!plotSeat.trim() || !/^\d{1,3}$/.test(plotSeat.trim())) {
+          setValidationError('Please enter a valid numeric plot seat number (e.g. 01).');
+          return;
+        }
+        const cleanRow = plotRow.replace('Row ', '').trim().toUpperCase();
+        const paddedSeat = plotSeat.trim().padStart(2, '0');
+        const candidatePlot = `${cleanRow}-${paddedSeat}`;
+        const alreadyOccupied = existingBookings.some(
+          (b) =>
+            b.locationId === userLocation.id &&
+            b.serviceType !== 'CREMATION' &&
+            b.plotSector === plotSector &&
+            b.plotNumber === candidatePlot
+        );
+        if (alreadyOccupied) {
+          setValidationError(
+            `Plot ${plotSector} • ${candidatePlot} is already occupied at ${userLocation.name}. Please choose another plot.`
+          );
+          return;
+        }
       }
     }
 
@@ -238,9 +257,11 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (currentSlide !== 4) {
+    if (currentSlide !== 4 || isSubmitting) {
       return;
     }
+
+    setValidationError(null);
 
     // Final Validation Check
     if (!customerName.trim() || !customerPhone.trim()) {
@@ -254,101 +275,59 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
       return;
     }
 
-    const bookingId = generateBookingId();
-    const receiptNo = generateReceiptNo();
-    const todayStr = new Date().toISOString().split('T')[0];
-    const cleanRow = plotRow.replace('Row ', '');
-    const fullPlotNum = serviceType === 'BURIAL' ? `${cleanRow}-${plotSeat}` : 'CREMATION-URN';
-    const finalSector = serviceType === 'BURIAL' ? plotSector : 'Crematorium Facility';
-
-    const newBooking: CustomerBooking = {
-      id: bookingId,
-      receiptNo,
-      locationId: userLocation.id,
-      locationName: userLocation.name,
-      serviceType,
-      customerName,
-      customerPhone,
-      whatsappNumber: whatsappNumber || customerPhone,
-      address,
-      petName,
-      petType,
-      petBreed,
-      petAge,
-      plotSector: finalSector,
-      plotRow: serviceType === 'BURIAL' ? `Row ${cleanRow}` : undefined,
-      plotNumber: fullPlotNum,
-      selectedServiceIds:
-        selectionType === 'STANDALONE' ? selectedServiceIds : (selectedCombo?.bundledServiceIds || []),
-      selectedComboPackageId: selectionType === 'COMBO' ? selectedCombo?.id : undefined,
-      totalAmount,
-      paymentMethod,
-      paymentStatus: 'PAID',
-      bookingDate: todayStr,
-      hasNamePlate,
-      createdByStaff: currentUser.displayName,
-      notes:
-        serviceType === 'CREMATION'
-          ? `Cremation Ceremony • ${cremationDisposition} • ${cremationWitness ? 'Family Attending Viewing Room' : 'Direct Incineration'}`
-          : undefined,
-    };
-
-    let newSub: NamePlateSubscription | undefined = undefined;
-    let qrDataUrl = '';
-
-    if (hasNamePlate) {
-      const subId = generateSubId();
-      const tagSerial = generateTagSerial();
-      const nextYear = new Date();
-      nextYear.setFullYear(nextYear.getFullYear() + 1);
-      const expiryStr = nextYear.toISOString().split('T')[0];
-
-      const qrPayload = JSON.stringify({
-        tagSerial,
-        petName,
-        customerName,
+    setIsSubmitting(true);
+    try {
+      const payload: CreateBookingInput = {
+        locationId: userLocation.id,
         serviceType,
-        plot: serviceType === 'BURIAL' ? fullPlotNum : `Memorial Plaque (${userLocation.name})`,
-        expiryDate: expiryStr,
-        status: 'ACTIVE',
-        location: userLocation.name,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        whatsappNumber: (whatsappNumber || customerPhone).trim(),
+        address: address.trim(),
+        petName: petName.trim(),
+        petType,
+        petBreed: petBreed.trim(),
+        petAge: petAge.trim(),
+        ...(serviceType === 'BURIAL'
+          ? {
+              plotSector: plotSector as 'Sector A' | 'Sector B' | 'Sector C',
+              plotRow,
+              plotSeat: plotSeat.trim(),
+            }
+          : {
+              cremationDisposition,
+              cremationWitness,
+            }),
+        selectionType,
+        ...(selectionType === 'COMBO'
+          ? { selectedComboPackageId: selectedCombo?.id }
+          : { selectedServiceIds }),
+        paymentMethod,
+      };
+
+      const created = await onCreateBooking(payload);
+
+      setReceiptModal({
+        booking: created.booking,
+        subscription: created.subscription,
+        qrDataUrl: created.subscription?.qrCodeUrl,
       });
 
-      try {
-        qrDataUrl = await QRCode.toDataURL(qrPayload, { width: 200, margin: 1 });
-      } catch (err) {
-        console.error('QR generation error', err);
-      }
-
-      newSub = {
-        id: subId,
-        bookingId,
-        locationId: userLocation.id,
-        locationName: userLocation.name,
-        tagSerial,
-        petName,
-        customerName,
-        customerPhone,
-        whatsappNumber: whatsappNumber || customerPhone,
-        plotSector: finalSector,
-        plotNumber: fullPlotNum,
-        amountPaid: 5000,
-        allotmentDate: todayStr,
-        expiryDate: expiryStr,
-        daysUntilExpiry: 365,
-        status: 'ALLOTTED_TODAY',
-        isAllottedToday: true,
-        qrCodeUrl: qrDataUrl,
-      };
+      // Reset form inputs cleanly for the next registration
+      setCustomerName('');
+      setCustomerPhone('');
+      setWhatsappNumber('');
+      setAddress('');
+      setPetName('');
+      setPetBreed('');
+      setPetAge('');
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Unable to save booking. Please check your details.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onAddBooking(newBooking, newSub);
-
-    setReceiptModal({
-      booking: newBooking,
-      subscription: newSub,
-      qrDataUrl,
-    });
   };
 
   const slides = [
@@ -1237,10 +1216,20 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                 <button
                   key="submit-booking-btn"
                   type="submit"
-                  className="min-h-[46px] px-8 py-3 bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-sm rounded-xl transition-all duration-200 shadow-md flex items-center justify-center space-x-2 cursor-pointer"
+                  disabled={isSubmitting}
+                  className="min-h-[46px] px-8 py-3 bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-sm rounded-xl transition-all duration-200 shadow-md flex items-center justify-center space-x-2 cursor-pointer"
                 >
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span>Complete Booking & Generate Invoice</span>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>Saving Booking & Generating Invoice...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-5 h-5" />
+                      <span>Complete Booking & Generate Invoice</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
@@ -1309,6 +1298,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
             {/* QR Code section */}
             {receiptModal.subscription && receiptModal.qrDataUrl && (
               <div className="bg-[#EFF6FF] border border-blue-200 rounded-2xl p-4 flex items-center space-x-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={receiptModal.qrDataUrl}
                   alt="Name Plate Serial Tag QR Code"
@@ -1341,11 +1331,13 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                 onClick={() => {
                   setReceiptModal(null);
                   setCurrentSlide(1);
-                  setActiveTab('cinema-plots');
+                  if (currentUser.role !== 'OPERATOR') {
+                    setActiveTab('cinema-plots');
+                  }
                 }}
                 className="flex-1 min-h-[44px] py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-xl font-bold text-xs transition-colors cursor-pointer"
               >
-                View Plot Map
+                {currentUser.role === 'OPERATOR' ? 'Start Another Booking' : 'View Plot Map'}
               </button>
             </div>
           </div>

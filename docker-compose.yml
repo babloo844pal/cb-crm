@@ -1,0 +1,22 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: cb-crm-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-cb_crm_root_dev_only}
+      MYSQL_DATABASE: cb_crm
+      MYSQL_USER: cb_crm_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-cb_crm_pass_dev_only}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - cb_crm_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  cb_crm_mysql_data:

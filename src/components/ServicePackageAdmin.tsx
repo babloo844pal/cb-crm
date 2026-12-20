@@ -9,7 +9,6 @@ import {
   X,
   Edit3,
   Calendar,
-  Layers,
   Sparkles,
 } from 'lucide-react';
 
@@ -91,7 +90,7 @@ export const ServicePackageAdmin: React.FC<ServicePackageAdminProps> = ({
   const handleCreateCombo = (e: React.FormEvent) => {
     e.preventDefault();
     const newCombo: ComboPackage = {
-      id: `CMB-${Math.floor(100 + Math.random() * 900)}`,
+      id: 'NEW',
       packageName: comboName,
       description: comboDescription,
       bundledServiceIds: selectedSrvIds,
@@ -124,7 +123,7 @@ export const ServicePackageAdmin: React.FC<ServicePackageAdminProps> = ({
   const handleCreateService = (e: React.FormEvent) => {
     e.preventDefault();
     const newService: ServiceItem = {
-      id: `SRV-${Math.floor(100 + Math.random() * 900)}`,
+      id: 'NEW',
       name: srvName,
       description: srvDescription,
       category: srvCategory,
@@ -481,7 +480,7 @@ export const ServicePackageAdmin: React.FC<ServicePackageAdminProps> = ({
                   <select
                     id="srv-category"
                     value={srvCategory}
-                    onChange={(e) => setSrvCategory(e.target.value as any)}
+                    onChange={(e) => setSrvCategory(e.target.value as ServiceItem['category'])}
                     className="w-full min-h-[44px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-2 font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white cursor-pointer"
                   >
                     <option value="BURIAL">Burial Plot Services</option>
@@ -628,7 +627,7 @@ export const ServicePackageAdmin: React.FC<ServicePackageAdminProps> = ({
                   <select
                     id="edit-srv-cat"
                     value={editSrvCategory}
-                    onChange={(e) => setEditSrvCategory(e.target.value as any)}
+                    onChange={(e) => setEditSrvCategory(e.target.value as ServiceItem['category'])}
                     className="w-full min-h-[44px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-2 font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white cursor-pointer"
                   >
                     <option value="BURIAL">Burial Plot Services</option>

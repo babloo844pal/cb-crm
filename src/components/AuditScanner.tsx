@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { NamePlateSubscription, AuditLog, SubscriptionStatus } from '../lib/types';
+import type { AuditVerificationResult } from '../lib/apiClient';
 import {
   ScanLine,
   ShieldCheck,
@@ -9,90 +10,82 @@ import {
   AlertTriangle,
   CheckCircle2,
   Camera,
-  Zap,
   Clock,
   ArrowRight,
   Flag,
+  Loader2,
+  AlertCircle,
+  ClipboardList,
 } from 'lucide-react';
 
 interface AuditScannerProps {
   subscriptions: NamePlateSubscription[];
-  onLogAudit: (log: AuditLog) => void;
+  auditLogs: AuditLog[];
+  activeLocationId?: string;
+  onVerifyTag: (input: {
+    tagSerial: string;
+    plotSector: string;
+    plotNumber: string;
+    locationId?: string;
+  }) => Promise<AuditVerificationResult>;
   setActiveTab: (tab: string) => void;
 }
 
 export const AuditScanner: React.FC<AuditScannerProps> = ({
   subscriptions,
-  onLogAudit,
+  auditLogs,
+  activeLocationId,
+  onVerifyTag,
   setActiveTab,
 }) => {
   const [tagInput, setTagInput] = useState('');
   const [sectorInput, setSectorInput] = useState('Sector A');
   const [plotInput, setPlotInput] = useState('A1-05');
-  const [supervisorName] = useState('Vikram (Field Supervisor)');
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<{
     tagSerial: string;
     subscription?: NamePlateSubscription;
     statusResult: SubscriptionStatus;
     notes: string;
+    auditedAt: string;
   } | null>(null);
 
-  const [loggedAlert, setLoggedAlert] = useState(false);
-
-  const handlePerformAudit = (tagToVerify?: string) => {
+  const handlePerformAudit = async (tagToVerify?: string) => {
     const serial = (tagToVerify || tagInput).trim();
-    if (!serial) return;
+    if (!serial || isVerifying) return;
 
-    const matchedSub = subscriptions.find(
-      (s) => s.tagSerial.toLowerCase() === serial.toLowerCase()
-    );
+    setErrorMessage(null);
+    setIsVerifying(true);
+    try {
+      const response = await onVerifyTag({
+        tagSerial: serial,
+        plotSector: sectorInput,
+        plotNumber: plotInput,
+        locationId: activeLocationId && activeLocationId !== 'ALL' ? activeLocationId : undefined,
+      });
 
-    let statusResult: SubscriptionStatus = 'UNAUTHORIZED';
-    let notes =
-      'UNAUTHORIZED / UNPAID: Tag serial is NOT registered in the cleared payment ledger. Flagged as unauthorized installation.';
-
-    if (matchedSub) {
-      statusResult = matchedSub.status;
-      if (
-        matchedSub.status === 'ACTIVE' ||
-        matchedSub.status === 'ALLOTTED_TODAY' ||
-        matchedSub.status === 'RENEWED_TODAY'
-      ) {
-        notes = `VALID & PAID: Annual subscription verified until ${matchedSub.expiryDate}. Registered to ${matchedSub.customerName}.`;
-      } else if (matchedSub.status === 'EXPIRED' || matchedSub.daysUntilExpiry <= 7) {
-        statusResult = 'EXPIRED';
-        notes = `EXPIRING / RENEWAL DUE: Subscription expires on ${matchedSub.expiryDate}. Owner reminder required.`;
-      } else {
-        notes = `PENDING RENEWAL: Owner notified for annual ₹5,000 renewal.`;
-      }
+      setScanResult({
+        ...response.verification,
+        auditedAt: new Date(response.auditLog.scannedAt).toLocaleTimeString('en-IN'),
+      });
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to verify plate tag against server ledger.'
+      );
+    } finally {
+      setIsVerifying(false);
     }
-
-    const resultObj = {
-      tagSerial: serial,
-      subscription: matchedSub,
-      statusResult,
-      notes,
-    };
-
-    setScanResult(resultObj);
-    setLoggedAlert(false);
-
-    const newLog: AuditLog = {
-      id: `AUD-${Math.floor(100 + Math.random() * 900)}`,
-      locationId: matchedSub ? matchedSub.locationId : 'LOC-1',
-      tagSerial: serial,
-      plotSector: matchedSub ? matchedSub.plotSector : sectorInput,
-      plotNumber: matchedSub ? matchedSub.plotNumber : plotInput,
-      scannedAt: new Date().toLocaleString('en-IN'),
-      scannedBy: supervisorName,
-      statusResult,
-      petName: matchedSub ? matchedSub.petName : 'Unregistered / Unknown',
-      actionTaken: notes,
-      flaggedForRemoval: statusResult === 'UNAUTHORIZED',
-    };
-
-    onLogAudit(newLog);
   };
+
+  const sampleValidTag = subscriptions.find((s) => s.daysUntilExpiry > 7)?.tagSerial;
+  const sampleExpiringTag = subscriptions.find((s) => s.daysUntilExpiry <= 7)?.tagSerial;
+
+  const isPositiveStatus = (status: SubscriptionStatus) =>
+    status === 'ACTIVE' || status === 'ALLOTTED_TODAY' || status === 'RENEWED_TODAY';
+
+  const isWarningStatus = (status: SubscriptionStatus) =>
+    status === 'EXPIRED' || status === 'EXPIRING_SOON' || status === 'PENDING_RENEWAL';
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -107,85 +100,61 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
               Supervisor Ground Audit & QR Tag Verification
             </h2>
             <p className="text-xs text-[#475569] mt-0.5">
-              Field verification tool to audit physical name plates against cleared ₹5,000 subscription records.
+              Server-verified field audit tool to check physical name plates against cleared subscription records in MySQL.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Preset Test Scenarios Bar */}
-      <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
-        <div className="flex items-center space-x-1.5 text-xs font-bold text-[#475569] uppercase tracking-wider">
-          <Zap className="w-3.5 h-3.5 text-[#EA580C]" />
-          <span>Quick Field Verification Presets (Click to simulate scan):</span>
+      {/* Quick Live Tag Shortcuts (populated dynamically from real branch subscriptions) */}
+      {(sampleValidTag || sampleExpiringTag) && (
+        <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-4 shadow-xs flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold text-[#475569] uppercase tracking-wider text-[11px] mr-1">
+            Quick Lookup:
+          </span>
+          {sampleValidTag && (
+            <button
+              type="button"
+              onClick={() => {
+                setTagInput(sampleValidTag);
+                void handlePerformAudit(sampleValidTag);
+              }}
+              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg font-mono font-bold cursor-pointer transition-colors"
+            >
+              Active Tag ({sampleValidTag})
+            </button>
+          )}
+          {sampleExpiringTag && (
+            <button
+              type="button"
+              onClick={() => {
+                setTagInput(sampleExpiringTag);
+                void handlePerformAudit(sampleExpiringTag);
+              }}
+              className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg font-mono font-bold cursor-pointer transition-colors"
+            >
+              Expiring Tag ({sampleExpiringTag})
+            </button>
+          )}
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setTagInput('NPT-88901');
-              handlePerformAudit('NPT-88901');
-            }}
-            className="min-h-[56px] p-3.5 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-xl text-left transition-all duration-200 cursor-pointer flex items-start space-x-2.5"
-          >
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-xs text-emerald-900 block">
-                Valid Paid Tag (NPT-88901)
-              </span>
-              <span className="text-[11px] text-emerald-700">
-                Active ₹5,000 paid subscription
-              </span>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setTagInput('NPT-77123');
-              handlePerformAudit('NPT-77123');
-            }}
-            className="min-h-[56px] p-3.5 bg-amber-50/70 hover:bg-amber-50 border border-amber-200 rounded-xl text-left transition-all duration-200 cursor-pointer flex items-start space-x-2.5"
-          >
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-xs text-amber-900 block">
-                Expiring Tag (NPT-77123)
-              </span>
-              <span className="text-[11px] text-amber-700">
-                Due for annual ₹5,000 renewal
-              </span>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setTagInput('NPT-ILLEGAL-999');
-              handlePerformAudit('NPT-ILLEGAL-999');
-            }}
-            className="min-h-[56px] p-3.5 bg-rose-50/70 hover:bg-rose-50 border border-rose-200 rounded-xl text-left transition-all duration-200 cursor-pointer flex items-start space-x-2.5"
-          >
-            <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-xs text-rose-900 block">
-                Unauthorized Tag (NPT-ILLEGAL)
-              </span>
-              <span className="text-[11px] text-rose-700">
-                Unregistered plate without payment
-              </span>
-            </div>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Manual Scanner Form */}
       <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
         <h3 className="text-xs font-bold text-[#2563EB] uppercase tracking-wider flex items-center space-x-2">
           <Camera className="w-4 h-4 text-[#2563EB]" />
-          <span>Manual Serial Tag or QR Code Entry</span>
+          <span>Serial Tag or QR Code Verification</span>
         </h3>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 text-rose-900 rounded-xl p-3 text-xs flex items-center space-x-2"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
@@ -243,11 +212,21 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
 
         <button
           type="button"
-          onClick={() => handlePerformAudit()}
-          className="w-full min-h-[46px] py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-xl font-bold text-sm transition-all duration-200 shadow-xs flex items-center justify-center space-x-2 cursor-pointer"
+          disabled={isVerifying || !tagInput.trim()}
+          onClick={() => void handlePerformAudit()}
+          className="w-full min-h-[46px] py-3 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-bold text-sm transition-all duration-200 shadow-xs flex items-center justify-center space-x-2 cursor-pointer"
         >
-          <ScanLine className="w-5 h-5" />
-          <span>Verify Plate Authentication in Ledger</span>
+          {isVerifying ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>Verifying Against Ledger...</span>
+            </>
+          ) : (
+            <>
+              <ScanLine className="w-5 h-5" />
+              <span>Verify Plate Authentication in Ledger</span>
+            </>
+          )}
         </button>
       </div>
 
@@ -255,25 +234,20 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
       {scanResult && (
         <div
           className={`border rounded-2xl p-5 sm:p-6 shadow-md space-y-4 transition-all duration-200 ${
-            scanResult.statusResult === 'ACTIVE' ||
-            scanResult.statusResult === 'ALLOTTED_TODAY' ||
-            scanResult.statusResult === 'RENEWED_TODAY'
+            isPositiveStatus(scanResult.statusResult)
               ? 'bg-emerald-50/90 border-emerald-300'
-              : scanResult.statusResult === 'EXPIRED'
+              : isWarningStatus(scanResult.statusResult)
               ? 'bg-amber-50/90 border-amber-300'
               : 'bg-rose-50/90 border-rose-300'
           }`}
         >
-          {/* Status Badge Banner */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-black/10 pb-4 gap-3">
             <div className="flex items-center space-x-3.5">
-              {scanResult.statusResult === 'ACTIVE' ||
-              scanResult.statusResult === 'ALLOTTED_TODAY' ||
-              scanResult.statusResult === 'RENEWED_TODAY' ? (
+              {isPositiveStatus(scanResult.statusResult) ? (
                 <div className="p-2.5 bg-emerald-600 text-white rounded-xl shrink-0">
                   <ShieldCheck className="w-7 h-7" />
                 </div>
-              ) : scanResult.statusResult === 'EXPIRED' ? (
+              ) : isWarningStatus(scanResult.statusResult) ? (
                 <div className="p-2.5 bg-amber-600 text-white rounded-xl shrink-0">
                   <AlertTriangle className="w-7 h-7" />
                 </div>
@@ -289,20 +263,16 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
                 </span>
                 <h3
                   className={`text-lg sm:text-xl font-extrabold ${
-                    scanResult.statusResult === 'ACTIVE' ||
-                    scanResult.statusResult === 'ALLOTTED_TODAY' ||
-                    scanResult.statusResult === 'RENEWED_TODAY'
+                    isPositiveStatus(scanResult.statusResult)
                       ? 'text-emerald-900'
-                      : scanResult.statusResult === 'EXPIRED'
+                      : isWarningStatus(scanResult.statusResult)
                       ? 'text-amber-900'
                       : 'text-rose-900'
                   }`}
                 >
-                  {scanResult.statusResult === 'ACTIVE' ||
-                  scanResult.statusResult === 'ALLOTTED_TODAY' ||
-                  scanResult.statusResult === 'RENEWED_TODAY'
+                  {isPositiveStatus(scanResult.statusResult)
                     ? 'VERIFIED LEGITIMATE & PAID'
-                    : scanResult.statusResult === 'EXPIRED'
+                    : isWarningStatus(scanResult.statusResult)
                     ? 'SUBSCRIPTION RENEWAL REQUIRED'
                     : 'FRAUD ALERT: UNAUTHORIZED / UNPAID PLATE'}
                 </h3>
@@ -311,11 +281,10 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
 
             <span className="text-xs font-mono bg-white/90 border border-[#CBD5E1] px-3 py-1.5 rounded-full text-[#475569] inline-flex items-center space-x-1.5 self-start sm:self-center">
               <Clock className="w-3.5 h-3.5 text-[#2563EB]" />
-              <span>Audited: {new Date().toLocaleTimeString('en-IN')}</span>
+              <span>Audited: {scanResult.auditedAt}</span>
             </span>
           </div>
 
-          {/* Details breakdown */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] space-y-2 shadow-2xs">
               <div className="font-bold text-[#475569] uppercase tracking-wider border-b border-[#E2E8F0] pb-1.5">
@@ -352,8 +321,8 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
                 <div className="text-rose-800 space-y-1 py-1">
                   <p className="font-bold text-xs">NO VALID DATABASE RECORD FOUND</p>
                   <p className="text-xs text-[#475569]">
-                    Serial tag <strong className="font-mono">{scanResult.tagSerial}</strong> does not
-                    exist in the cleared payment ledger.
+                    Serial tag <strong className="font-mono">{scanResult.tagSerial}</strong> does
+                    not exist in the cleared payment ledger for this branch.
                   </p>
                 </div>
               )}
@@ -362,11 +331,11 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
             <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] space-y-2 shadow-2xs flex flex-col justify-between">
               <div>
                 <div className="font-bold text-[#475569] uppercase tracking-wider border-b border-[#E2E8F0] pb-1.5">
-                  Audit Summary & Recommended Action
+                  Audit Summary & Persisted Log
                 </div>
                 <p className="text-[#1E293B] mt-2 leading-relaxed">{scanResult.notes}</p>
               </div>
-              {scanResult.subscription && (
+              {scanResult.subscription ? (
                 <button
                   type="button"
                   onClick={() => setActiveTab('subscriptions')}
@@ -375,41 +344,83 @@ export const AuditScanner: React.FC<AuditScannerProps> = ({
                   <span>Open in Subscriptions Hub</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              )}
-            </div>
-          </div>
-
-          {/* Flag & Malpractice Action */}
-          {scanResult.statusResult === 'UNAUTHORIZED' && (
-            <div className="bg-white border border-rose-300 p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div>
-                <h4 className="font-bold text-rose-900 text-xs">
-                  Staff Accountability & Removal Protocol
-                </h4>
-                <p className="text-xs text-[#475569] mt-0.5">
-                  Flag this unauthorized plate for physical removal and log an internal branch audit alert.
-                </p>
-              </div>
-
-              {!loggedAlert ? (
-                <button
-                  type="button"
-                  onClick={() => setLoggedAlert(true)}
-                  className="min-h-[42px] px-4 py-2 bg-[#EA580C] hover:bg-[#C2410C] text-white rounded-xl text-xs font-bold transition-all duration-200 shadow-xs inline-flex items-center space-x-1.5 shrink-0 cursor-pointer"
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>Flag Plate for Removal</span>
-                </button>
               ) : (
-                <span className="min-h-[40px] px-3.5 py-2 bg-emerald-600 text-white font-bold text-xs rounded-xl inline-flex items-center space-x-1.5 shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Flagged & Logged in Audit Ledger</span>
+                <span className="inline-flex items-center space-x-1.5 text-rose-700 font-bold text-[11px] pt-2">
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>Automatically flagged for removal in audit ledger</span>
                 </span>
               )}
             </div>
-          )}
+          </div>
         </div>
       )}
+
+      {/* Persisted Field Audit History */}
+      <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
+        <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex items-center justify-between">
+          <h3 className="text-xs font-bold text-[#1E293B] uppercase tracking-wider flex items-center space-x-2">
+            <ClipboardList className="w-4 h-4 text-[#2563EB]" />
+            <span>Persisted Field Audit History ({auditLogs.length})</span>
+          </h3>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F8FAFC] text-[#475569] font-bold uppercase tracking-wider border-b border-[#E2E8F0]">
+              <tr>
+                <th className="p-3.5">Tag & Pet</th>
+                <th className="p-3.5">Plot</th>
+                <th className="p-3.5">Status</th>
+                <th className="p-3.5">Audited By</th>
+                <th className="p-3.5">Timestamp</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {auditLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-6 text-center text-[#64748B]">
+                    No field audits recorded yet. Enter a tag serial above to verify and log.
+                  </td>
+                </tr>
+              ) : (
+                auditLogs.slice(0, 20).map((log) => (
+                  <tr key={log.id} className="hover:bg-[#F8FAFC]">
+                    <td className="p-3.5">
+                      <div className="font-mono font-bold text-[#2563EB]">{log.tagSerial}</div>
+                      <div className="text-[#475569] text-[11px]">{log.petName}</div>
+                    </td>
+                    <td className="p-3.5 font-mono font-semibold text-[#1E293B]">
+                      {log.plotSector} • {log.plotNumber}
+                    </td>
+                    <td className="p-3.5">
+                      <span
+                        className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          log.statusResult === 'UNAUTHORIZED'
+                            ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                            : isWarningStatus(log.statusResult)
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        }`}
+                      >
+                        {log.statusResult === 'UNAUTHORIZED' ? (
+                          <ShieldAlert className="w-3 h-3" />
+                        ) : (
+                          <CheckCircle2 className="w-3 h-3" />
+                        )}
+                        <span>{log.statusResult}</span>
+                      </span>
+                    </td>
+                    <td className="p-3.5 text-[#1E293B] font-medium">{log.scannedBy}</td>
+                    <td className="p-3.5 text-[#64748B] font-mono text-[11px]">
+                      {new Date(log.scannedAt).toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 };

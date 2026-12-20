@@ -1,0 +1,274 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DISABLED
+}
+
+enum ServiceType {
+  BURIAL
+  CREMATION
+}
+
+enum ServiceCategory {
+  BURIAL
+  CREMATION
+  NAME_PLATE
+  MAINTENANCE
+  ADDON
+}
+
+enum ComboCategory {
+  BURIAL
+  CREMATION
+  ALL
+}
+
+enum PetType {
+  Dog
+  Cat
+  Bird
+  Other
+}
+
+enum PaymentMethod {
+  QR_CODE
+  CASH
+  WHATSAPP_PAY_LINK
+  ONLINE_UPI
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  EXPIRING_SOON
+  ALLOTTED_TODAY
+  RENEWED_TODAY
+  UNAUTHORIZED
+  PENDING_RENEWAL
+}
+
+model Location {
+  id                String                  @id @db.VarChar(64)
+  name              String                  @db.VarChar(160)
+  code              String                  @unique @db.VarChar(32)
+  address           String                  @db.VarChar(400)
+  phone             String                  @db.VarChar(32)
+  totalPlots        Int                     @default(0)
+  occupiedPlots     Int                     @default(0)
+  availablePlots    Int                     @default(0)
+  supportedServices Json
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  users             User[]
+  bookings          CustomerBooking[]
+  subscriptions     NamePlateSubscription[]
+  renewals          SubscriptionRenewal[]
+  auditLogs         AuditLog[]
+
+  @@map("locations")
+}
+
+model User {
+  uid                String                @id @db.VarChar(64)
+  firebaseUid        String?               @unique @db.VarChar(128)
+  email              String                @unique @db.VarChar(255)
+  displayName        String                @db.VarChar(160)
+  photoURL           String?               @db.VarChar(512)
+  role               UserRole              @default(OPERATOR)
+  assignedLocationId String?               @db.VarChar(64)
+  invitedBy          String?               @db.VarChar(255)
+  status             UserStatus            @default(INVITED)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  assignedLocation   Location?             @relation(fields: [assignedLocationId], references: [id], onDelete: SetNull)
+  createdBookings    CustomerBooking[]
+  renewalsProcessed  SubscriptionRenewal[]
+  auditLogsScanned   AuditLog[]
+
+  @@index([assignedLocationId])
+  @@index([role, status])
+  @@map("users")
+}
+
+model ServiceItem {
+  id                String          @id @db.VarChar(64)
+  name              String          @db.VarChar(160)
+  description       String          @db.VarChar(500)
+  price             Int
+  category          ServiceCategory
+  isSubscription    Boolean         @default(false)
+  subscriptionYears Int?
+  active            Boolean         @default(true)
+  effectiveFrom     String?         @db.VarChar(16)
+  effectiveTo       String?         @db.VarChar(16)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([category, active])
+  @@map("service_items")
+}
+
+model ComboPackage {
+  id                 String            @id @db.VarChar(64)
+  packageName        String            @db.VarChar(180)
+  description        String            @db.VarChar(600)
+  bundledServiceIds  Json
+  totalOriginalPrice Int
+  comboPrice         Int
+  savings            Int
+  includesNamePlate  Boolean           @default(false)
+  category           ComboCategory     @default(ALL)
+  active             Boolean           @default(true)
+  effectiveFrom      String?           @db.VarChar(16)
+  effectiveTo        String?           @db.VarChar(16)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  bookings           CustomerBooking[]
+
+  @@index([category, active])
+  @@map("combo_packages")
+}
+
+model CustomerBooking {
+  id                     String                 @id @db.VarChar(64)
+  receiptNo              String                 @unique @db.VarChar(64)
+  locationId             String                 @db.VarChar(64)
+  locationName           String                 @db.VarChar(160)
+  serviceType            ServiceType            @default(BURIAL)
+  customerName           String                 @db.VarChar(160)
+  customerPhone          String                 @db.VarChar(32)
+  whatsappNumber         String                 @db.VarChar(32)
+  address                String                 @db.VarChar(500)
+  petName                String                 @db.VarChar(120)
+  petType                PetType                @default(Dog)
+  petBreed               String?                @db.VarChar(120)
+  petAge                 String?                @db.VarChar(40)
+  plotSector             String                 @db.VarChar(64)
+  plotRow                String?                @db.VarChar(32)
+  plotNumber             String                 @db.VarChar(32)
+  burialPlotKey          String?                @unique @db.VarChar(191)
+  selectedServiceIds     Json
+  selectedComboPackageId String?                @db.VarChar(64)
+  totalAmount            Int
+  paymentMethod          PaymentMethod
+  paymentStatus          PaymentStatus          @default(PAID)
+  bookingDate            String                 @db.VarChar(16)
+  hasNamePlate           Boolean                @default(false)
+  createdByUserId        String?                @db.VarChar(64)
+  createdByStaff         String                 @db.VarChar(160)
+  notes                  String?                @db.VarChar(600)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  location               Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  comboPackage           ComboPackage?          @relation(fields: [selectedComboPackageId], references: [id], onDelete: SetNull)
+  createdByUser          User?                  @relation(fields: [createdByUserId], references: [uid], onDelete: SetNull)
+  subscription           NamePlateSubscription?
+
+  @@index([locationId, createdAt])
+  @@index([bookingDate])
+  @@index([customerName])
+  @@map("customer_bookings")
+}
+
+model NamePlateSubscription {
+  id                 String                @id @db.VarChar(64)
+  bookingId          String?               @unique @db.VarChar(64)
+  locationId         String                @db.VarChar(64)
+  locationName       String                @db.VarChar(160)
+  tagSerial          String                @unique @db.VarChar(64)
+  qrCodeUrl          String?               @db.Text
+  petName            String                @db.VarChar(120)
+  customerName       String                @db.VarChar(160)
+  customerPhone      String                @db.VarChar(32)
+  whatsappNumber     String                @db.VarChar(32)
+  plotSector         String                @db.VarChar(64)
+  plotNumber         String                @db.VarChar(32)
+  amountPaid         Int
+  allotmentDate      String                @db.VarChar(16)
+  expiryDate         String                @db.VarChar(16)
+  status             SubscriptionStatus    @default(ACTIVE)
+  lastRenewedAt      DateTime?
+  lastReminderSentAt DateTime?
+  workOrderIssued    Boolean               @default(false)
+  installedBy        String?               @db.VarChar(160)
+  installationDate   String?               @db.VarChar(16)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  booking            CustomerBooking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  location           Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  renewals           SubscriptionRenewal[]
+  auditLogs          AuditLog[]
+
+  @@index([locationId, expiryDate])
+  @@index([expiryDate])
+  @@map("name_plate_subscriptions")
+}
+
+model SubscriptionRenewal {
+  id                 String                @id @db.VarChar(64)
+  subscriptionId     String                @db.VarChar(64)
+  locationId         String                @db.VarChar(64)
+  amountPaid         Int
+  previousExpiryDate String                @db.VarChar(16)
+  newExpiryDate      String                @db.VarChar(16)
+  renewedByUserId    String?               @db.VarChar(64)
+  renewedByStaff     String                @db.VarChar(160)
+  renewedAt          DateTime              @default(now())
+
+  subscription       NamePlateSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  location           Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  renewedByUser      User?                 @relation(fields: [renewedByUserId], references: [uid], onDelete: SetNull)
+
+  @@index([locationId, renewedAt])
+  @@index([subscriptionId])
+  @@map("subscription_renewals")
+}
+
+model AuditLog {
+  id                String                 @id @db.VarChar(64)
+  locationId        String                 @db.VarChar(64)
+  subscriptionId    String?                @db.VarChar(64)
+  tagSerial         String                 @db.VarChar(64)
+  plotSector        String                 @db.VarChar(64)
+  plotNumber        String                 @db.VarChar(32)
+  scannedAt         DateTime               @default(now())
+  scannedByUserId   String?                @db.VarChar(64)
+  scannedBy         String                 @db.VarChar(160)
+  statusResult      SubscriptionStatus
+  petName           String                 @db.VarChar(120)
+  actionTaken       String                 @db.VarChar(500)
+  flaggedForRemoval Boolean                @default(false)
+
+  location          Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  subscription      NamePlateSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  scannedByUser     User?                  @relation(fields: [scannedByUserId], references: [uid], onDelete: SetNull)
+
+  @@index([locationId, scannedAt])
+  @@index([tagSerial])
+  @@map("audit_logs")
+}

@@ -1,17 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  initialBookings,
-  initialSubscriptions,
-  initialAuditLogs,
-  initialLocations,
-  initialUsers,
-  initialServices,
-  initialCombos,
-  initialStats,
-} from '../lib/mockData';
-
+import React, { useState, useEffect, useCallback } from 'react';
+import { AlertCircle, Loader2, X } from 'lucide-react';
 import {
   CustomerBooking,
   NamePlateSubscription,
@@ -22,7 +12,15 @@ import {
   ComboPackage,
   RevenueStats,
 } from '../lib/types';
+import {
+  apiClient,
+  ApiError,
+  type AuditVerificationResult,
+  type CreateBookingInput,
+} from '../lib/apiClient';
+import { logoutFirebase } from '../lib/firebase';
 
+import { LoginScreen } from '../components/LoginScreen';
 import { Sidebar } from '../components/Sidebar';
 import { Header } from '../components/Header';
 import { Dashboard, SubscriptionFilterPeriod } from '../components/Dashboard';
@@ -34,55 +32,200 @@ import { ServicePackageAdmin } from '../components/ServicePackageAdmin';
 import { StaffManager } from '../components/StaffManager';
 import { BranchLocationAdmin } from '../components/BranchLocationAdmin';
 
-export default function Home() {
-  // Master State
-  const [locations, setLocations] = useState<Location[]>(initialLocations);
-  const [users, setUsers] = useState<AppUser[]>(initialUsers);
-  const [services, setServices] = useState<ServiceItem[]>(initialServices);
-  const [combos, setCombos] = useState<ComboPackage[]>(initialCombos);
+const EMPTY_STATS: RevenueStats = {
+  todayCollection: 0,
+  sevenDaysCollection: 0,
+  fifteenDaysCollection: 0,
+  thirtyDaysCollection: 0,
+  totalAllottedToday: 0,
+  totalRenewedToday: 0,
+  expiringIn1Day: 0,
+  expiringIn7Days: 0,
+  expiringIn15Days: 0,
+  expiringIn30Days: 0,
+};
 
-  // Active User & Location Filter State
-  const [currentUser, setCurrentUser] = useState<AppUser>(initialUsers[0]);
+export default function Home() {
+  // Auth & Loading State
+  const [authChecked, setAuthChecked] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  // Master & Operational Data State (populated strictly from MySQL API)
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [combos, setCombos] = useState<ComboPackage[]>([]);
+  const [bookings, setBookings] = useState<CustomerBooking[]>([]);
+  const [subscriptions, setSubscriptions] = useState<NamePlateSubscription[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [stats, setStats] = useState<RevenueStats>(EMPTY_STATS);
+
+  // UI Navigation & Filters
   const [selectedLocationFilter, setSelectedLocationFilter] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-
-  // Active Tab State (enforced by role)
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [subscriptionFilter, setSubscriptionFilter] = useState<SubscriptionFilterPeriod>('ALL');
 
-  // Transaction Records State
-  const [bookings, setBookings] = useState<CustomerBooking[]>(initialBookings);
-  const [subscriptions, setSubscriptions] =
-    useState<NamePlateSubscription[]>(initialSubscriptions);
-  const [, setAuditLogs] = useState<AuditLog[]>(initialAuditLogs);
-  const [, setStats] = useState<RevenueStats>(initialStats);
-
-  // Role changes effect: enforce permissions
-  useEffect(() => {
-    if (currentUser.role === 'OPERATOR') {
-      setActiveTab('booking');
-    } else if (currentUser.role === 'MANAGER') {
-      if (activeTab === 'packages' || activeTab === 'staff' || activeTab === 'branches') {
-        setActiveTab('dashboard');
-      }
+  const showError = (err: unknown, fallback: string) => {
+    if (err instanceof ApiError && err.status === 401) {
+      setCurrentUser(null);
+      return;
     }
-  }, [currentUser.role, activeTab]);
+    setApiError(err instanceof Error ? err.message : fallback);
+  };
 
-  // Effective location filter:
-  // - Admin can view ALL or any specific branch.
-  // - Manager and Operator are strictly locked to their assigned branch.
+  const fetchBootstrapData = useCallback(async (locFilter: string) => {
+    setLoadingData(true);
+    try {
+      const data = await apiClient.getBootstrap(locFilter);
+      setCurrentUser(data.user);
+      setLocations(data.locations);
+      setServices(data.services);
+      setCombos(data.combos);
+      setBookings(data.bookings);
+      setSubscriptions(data.subscriptions);
+      setAuditLogs(data.auditLogs);
+      setUsers(data.users);
+      setStats(data.stats);
+      setApiError(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setCurrentUser(null);
+      } else {
+        setApiError(
+          err instanceof Error ? err.message : 'Failed to load CRM data from server.'
+        );
+      }
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  // 1. Check server-verified HttpOnly session on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiClient.getSession();
+        if (!active) return;
+        if (res.authenticated && res.user) {
+          setCurrentUser(res.user);
+        } else {
+          setCurrentUser(null);
+        }
+      } catch {
+        if (active) setCurrentUser(null);
+      } finally {
+        if (active) setAuthChecked(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 2. Load MySQL-backed workspace whenever authenticated user or admin branch filter changes
+  const currentUid = currentUser?.uid;
+  const currentRole = currentUser?.role;
+  const currentAssignedLoc = currentUser?.assignedLocationId;
+
+  useEffect(() => {
+    if (!currentUid || !currentRole) return;
+    const effectiveFilter =
+      currentRole === 'ADMIN'
+        ? selectedLocationFilter
+        : currentAssignedLoc || 'ALL';
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiClient.getBootstrap(effectiveFilter);
+        if (cancelled) return;
+        setCurrentUser(data.user);
+        setLocations(data.locations);
+        setServices(data.services);
+        setCombos(data.combos);
+        setBookings(data.bookings);
+        setSubscriptions(data.subscriptions);
+        setAuditLogs(data.auditLogs);
+        setUsers(data.users);
+        setStats(data.stats);
+        setApiError(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          setCurrentUser(null);
+        } else {
+          setApiError(
+            err instanceof Error ? err.message : 'Failed to load CRM data from server.'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUid, currentRole, currentAssignedLoc, selectedLocationFilter]);
+
+  const handleSignOut = async () => {
+    try {
+      await apiClient.deleteSession();
+      await logoutFirebase();
+    } finally {
+      setCurrentUser(null);
+      setLocations([]);
+      setBookings([]);
+      setSubscriptions([]);
+      setAuditLogs([]);
+      setUsers([]);
+      setStats(EMPTY_STATS);
+      setSelectedLocationFilter('ALL');
+      setActiveTab('dashboard');
+    }
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-[#1E293B] flex items-center justify-center p-6">
+        <div className="flex items-center space-x-3 text-sm font-semibold text-[#475569]">
+          <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+          <span>Verifying secure session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+          setActiveTab(user.role === 'OPERATOR' ? 'booking' : 'dashboard');
+        }}
+      />
+    );
+  }
+
+  const effectiveTab =
+    currentUser.role === 'OPERATOR'
+      ? 'booking'
+      : currentUser.role === 'MANAGER' &&
+        (activeTab === 'packages' || activeTab === 'staff' || activeTab === 'branches')
+      ? 'dashboard'
+      : activeTab;
+
   const activeLocationId =
     currentUser.role === 'ADMIN'
       ? selectedLocationFilter
-      : currentUser.assignedLocationId || 'LOC-1';
+      : currentUser.assignedLocationId || locations[0]?.id || 'ALL';
 
   const activeLocation = locations.find((l) => l.id === activeLocationId);
-
-  // Global search query
   const q = searchTerm.toLowerCase().trim();
 
-  // Filtered datasets strictly scoped to active branch
   const filteredBookings = bookings.filter((b) => {
     const matchesLoc = activeLocationId === 'ALL' || b.locationId === activeLocationId;
     const matchesQuery =
@@ -94,105 +237,168 @@ export default function Home() {
     return matchesLoc && matchesQuery;
   });
 
-  const filteredSubscriptions = subscriptions.filter((s) => {
-    const matchesLoc = activeLocationId === 'ALL' || s.locationId === activeLocationId;
-    return matchesLoc;
-  });
+  const filteredSubscriptions = subscriptions.filter(
+    (s) => activeLocationId === 'ALL' || s.locationId === activeLocationId
+  );
 
   const expiringCount = filteredSubscriptions.filter((s) => s.daysUntilExpiry <= 30).length;
 
-  // Compute location-specific revenue stats
-  const branchBookings = bookings.filter(
-    (b) => activeLocationId === 'ALL' || b.locationId === activeLocationId
-  );
-  const branchTodayRevenue = branchBookings.reduce((sum, b) => sum + b.totalAmount, 0);
+  // Live API Mutation Handlers
+  const refreshCurrentScope = () => fetchBootstrapData(activeLocationId);
 
-  const dynamicStats: RevenueStats = {
-    todayCollection: branchTodayRevenue,
-    sevenDaysCollection: activeLocationId === 'ALL' ? initialStats.sevenDaysCollection : Math.round(branchTodayRevenue * 2.8),
-    fifteenDaysCollection: activeLocationId === 'ALL' ? initialStats.fifteenDaysCollection : Math.round(branchTodayRevenue * 5.2),
-    thirtyDaysCollection: activeLocationId === 'ALL' ? initialStats.thirtyDaysCollection : Math.round(branchTodayRevenue * 10.5),
-    totalAllottedToday: filteredSubscriptions.filter((s) => s.isAllottedToday).length,
-    totalRenewedToday: filteredSubscriptions.filter((s) => s.isRenewedToday).length,
-    expiringIn1Day: filteredSubscriptions.filter((s) => s.daysUntilExpiry <= 1).length,
-    expiringIn7Days: filteredSubscriptions.filter((s) => s.daysUntilExpiry <= 7).length,
-    expiringIn15Days: filteredSubscriptions.filter((s) => s.daysUntilExpiry <= 15).length,
-    expiringIn30Days: filteredSubscriptions.filter((s) => s.daysUntilExpiry <= 30).length,
+  const handleCreateBooking = async (input: CreateBookingInput) => {
+    const created = await apiClient.createBooking(input);
+    await refreshCurrentScope();
+    return created;
   };
 
-  // Handlers
-  const handleAddBooking = (newBooking: CustomerBooking, newSub?: NamePlateSubscription) => {
-    setBookings((prev) => [newBooking, ...prev]);
-    if (newSub) {
-      setSubscriptions((prev) => [newSub, ...prev]);
+  const handleRenewSubscription = async (subId: string) => {
+    try {
+      await apiClient.renewSubscription(subId);
+      await refreshCurrentScope();
+    } catch (err) {
+      showError(err, 'Failed to renew subscription.');
     }
-    setStats((prev) => ({
-      ...prev,
-      todayCollection: prev.todayCollection + newBooking.totalAmount,
-      totalAllottedToday: newSub ? prev.totalAllottedToday + 1 : prev.totalAllottedToday,
-    }));
   };
 
-  const handleRenewSubscription = (subId: string) => {
-    setSubscriptions((prev) =>
-      prev.map((sub) => {
-        if (sub.id === subId) {
-          const currentExp = new Date(sub.expiryDate);
-          currentExp.setFullYear(currentExp.getFullYear() + 1);
-          return {
-            ...sub,
-            expiryDate: currentExp.toISOString().split('T')[0],
-            daysUntilExpiry: 365,
-            status: 'RENEWED_TODAY',
-            isRenewedToday: true,
-            amountPaid: sub.amountPaid + 5000,
-          };
-        }
-        return sub;
-      })
-    );
-
-    setStats((prev) => ({
-      ...prev,
-      todayCollection: prev.todayCollection + 5000,
-      totalRenewedToday: prev.totalRenewedToday + 1,
-    }));
+  const handleLogReminder = async (subId: string) => {
+    try {
+      await apiClient.logSubscriptionReminder(subId);
+    } catch {
+      // Non-blocking audit stamp
+    }
   };
 
-  const handleLogAudit = (log: AuditLog) => {
-    setAuditLogs((prev) => [log, ...prev]);
+  const handleVerifyAuditTag = async (input: {
+    tagSerial: string;
+    plotSector: string;
+    plotNumber: string;
+    locationId?: string;
+  }): Promise<AuditVerificationResult> => {
+    const res = await apiClient.verifyAuditTag(input);
+    setAuditLogs((prev) => [res.auditLog, ...prev]);
+    return res;
   };
 
-  const handleAddLocation = (newLoc: Location) => {
-    setLocations((prev) => [...prev, newLoc]);
+  const handleAddLocation = async (newLoc: Location) => {
+    try {
+      const { location } = await apiClient.createLocation({
+        name: newLoc.name,
+        code: newLoc.code,
+        address: newLoc.address,
+        phone: newLoc.phone,
+        totalPlots: newLoc.totalPlots,
+        supportedServices: newLoc.supportedServices,
+      });
+      setLocations((prev) => [...prev, location]);
+    } catch (err) {
+      showError(err, 'Failed to create branch location.');
+    }
   };
 
-  const handleUpdateLocation = (updatedLoc: Location) => {
-    setLocations((prev) => prev.map((l) => (l.id === updatedLoc.id ? updatedLoc : l)));
+  const handleUpdateLocation = async (updatedLoc: Location) => {
+    try {
+      const { location } = await apiClient.updateLocation(updatedLoc.id, {
+        name: updatedLoc.name,
+        code: updatedLoc.code,
+        address: updatedLoc.address,
+        phone: updatedLoc.phone,
+        totalPlots: updatedLoc.totalPlots,
+        occupiedPlots: updatedLoc.occupiedPlots,
+        supportedServices: updatedLoc.supportedServices,
+      });
+      setLocations((prev) => prev.map((l) => (l.id === location.id ? location : l)));
+    } catch (err) {
+      showError(err, 'Failed to update branch location.');
+    }
   };
 
-  const handleAddService = (newSrv: ServiceItem) => {
-    setServices((prev) => [...prev, newSrv]);
+  const handleAddService = async (newSrv: ServiceItem) => {
+    try {
+      const { service } = await apiClient.createService({
+        name: newSrv.name,
+        description: newSrv.description,
+        price: newSrv.price,
+        category: newSrv.category,
+        isSubscription: newSrv.isSubscription,
+        effectiveFrom: newSrv.effectiveFrom,
+        effectiveTo: newSrv.effectiveTo,
+      });
+      setServices((prev) => [...prev, service]);
+    } catch (err) {
+      showError(err, 'Failed to add service.');
+    }
   };
 
-  const handleUpdateService = (updatedSrv: ServiceItem) => {
-    setServices((prev) => prev.map((s) => (s.id === updatedSrv.id ? updatedSrv : s)));
+  const handleUpdateService = async (updatedSrv: ServiceItem) => {
+    try {
+      const { service } = await apiClient.updateService(updatedSrv.id, {
+        name: updatedSrv.name,
+        description: updatedSrv.description,
+        price: updatedSrv.price,
+        category: updatedSrv.category,
+        active: updatedSrv.active !== false,
+        effectiveFrom: updatedSrv.effectiveFrom,
+        effectiveTo: updatedSrv.effectiveTo,
+      });
+      setServices((prev) => prev.map((s) => (s.id === service.id ? service : s)));
+    } catch (err) {
+      showError(err, 'Failed to update service.');
+    }
   };
 
-  const handleAddCombo = (newCombo: ComboPackage) => {
-    setCombos((prev) => [...prev, newCombo]);
+  const handleAddCombo = async (newCombo: ComboPackage) => {
+    try {
+      const { combo } = await apiClient.createCombo({
+        packageName: newCombo.packageName,
+        description: newCombo.description,
+        bundledServiceIds: newCombo.bundledServiceIds,
+        comboPrice: newCombo.comboPrice,
+        category: newCombo.category,
+        effectiveFrom: newCombo.effectiveFrom,
+        effectiveTo: newCombo.effectiveTo,
+      });
+      setCombos((prev) => [...prev, combo]);
+    } catch (err) {
+      showError(err, 'Failed to create combo package.');
+    }
   };
 
-  const handleUpdateCombo = (updatedCombo: ComboPackage) => {
-    setCombos((prev) => prev.map((c) => (c.id === updatedCombo.id ? updatedCombo : c)));
+  const handleUpdateCombo = async (updatedCombo: ComboPackage) => {
+    try {
+      const { combo } = await apiClient.updateCombo(updatedCombo.id, {
+        packageName: updatedCombo.packageName,
+        description: updatedCombo.description,
+        bundledServiceIds: updatedCombo.bundledServiceIds,
+        comboPrice: updatedCombo.comboPrice,
+        category: updatedCombo.category,
+        active: updatedCombo.active !== false,
+        effectiveFrom: updatedCombo.effectiveFrom,
+        effectiveTo: updatedCombo.effectiveTo,
+      });
+      setCombos((prev) => prev.map((c) => (c.id === combo.id ? combo : c)));
+    } catch (err) {
+      showError(err, 'Failed to update combo package.');
+    }
   };
 
-  const handleInviteStaff = (newUser: AppUser) => {
-    setUsers((prev) => [...prev, newUser]);
+  const handleInviteStaff = async (newUser: AppUser) => {
+    const { user } = await apiClient.inviteStaff({
+      email: newUser.email,
+      displayName: newUser.displayName,
+      role: newUser.role === 'OPERATOR' ? 'OPERATOR' : 'MANAGER',
+      assignedLocationId: newUser.assignedLocationId || locations[0]?.id || '',
+    });
+    setUsers((prev) => [...prev, user]);
   };
 
-  const handleRemoveUser = (uid: string) => {
-    setUsers((prev) => prev.filter((u) => u.uid !== uid));
+  const handleRemoveUser = async (uid: string) => {
+    try {
+      await apiClient.removeStaff(uid);
+      setUsers((prev) => prev.filter((u) => u.uid !== uid));
+    } catch (err) {
+      showError(err, 'Failed to remove staff member.');
+    }
   };
 
   const handleNavigateSubscriptions = (filter: SubscriptionFilterPeriod) => {
@@ -200,13 +406,13 @@ export default function Home() {
     setActiveTab('subscriptions');
   };
 
-  // Role permission guard for tab changes
   const handleTabChange = (tab: string) => {
-    if (currentUser.role === 'OPERATOR' && tab !== 'booking') {
-      return; // Operator cannot access other tabs
-    }
-    if (currentUser.role === 'MANAGER' && (tab === 'packages' || tab === 'staff' || tab === 'branches')) {
-      return; // Manager cannot access admin master tabs
+    if (currentUser.role === 'OPERATOR' && tab !== 'booking') return;
+    if (
+      currentUser.role === 'MANAGER' &&
+      (tab === 'packages' || tab === 'staff' || tab === 'branches')
+    ) {
+      return;
     }
     if (tab === 'subscriptions' && activeTab !== 'subscriptions') {
       setSubscriptionFilter('ALL');
@@ -216,9 +422,8 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#1E293B] flex font-sans antialiased">
-      {/* Responsive Sidebar Navigation */}
       <Sidebar
-        activeTab={activeTab}
+        activeTab={effectiveTab}
         setActiveTab={handleTabChange}
         currentUser={currentUser}
         locations={locations}
@@ -229,14 +434,11 @@ export default function Home() {
         setMobileMenuOpen={setMobileMenuOpen}
       />
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         <Header
-          activeTab={activeTab}
+          activeTab={effectiveTab}
           setActiveTab={handleTabChange}
           currentUser={currentUser}
-          setCurrentUser={setCurrentUser}
-          availableUsers={users}
           locations={locations}
           selectedLocationFilter={selectedLocationFilter}
           setSelectedLocationFilter={setSelectedLocationFilter}
@@ -245,97 +447,124 @@ export default function Home() {
           expiringCount={expiringCount}
           mobileMenuOpen={mobileMenuOpen}
           setMobileMenuOpen={setMobileMenuOpen}
+          onSignOut={handleSignOut}
         />
 
         <main className="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-4 sm:space-y-6 overflow-y-auto">
-          {/* Dashboard (Admin & Manager only) */}
-          {activeTab === 'dashboard' && currentUser.role !== 'OPERATOR' && (
-            <Dashboard
-              bookings={filteredBookings}
-              subscriptions={filteredSubscriptions}
-              locations={locations}
-              stats={dynamicStats}
-              currentUser={currentUser}
-              setActiveTab={handleTabChange}
-              onNavigateSubscriptions={handleNavigateSubscriptions}
-              onSelectLocationFromDashboard={(locId) => {
-                if (currentUser.role === 'ADMIN') {
-                  setSelectedLocationFilter(locId);
-                }
-              }}
-            />
+          {apiError && (
+            <div
+              role="alert"
+              className="bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl p-4 text-xs flex items-center justify-between gap-3 shadow-xs"
+            >
+              <div className="flex items-center space-x-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span className="font-semibold">{apiError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApiError(null)}
+                aria-label="Dismiss error"
+                className="p-1 rounded-lg hover:bg-rose-100 text-rose-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           )}
 
-          {/* New Customer Booking (Admin, Manager, and Operator) */}
-          {activeTab === 'booking' && (
-            <CustomerBookingForm
-              onAddBooking={handleAddBooking}
-              setActiveTab={handleTabChange}
-              services={services}
-              combos={combos}
-              locations={locations}
-              currentUser={currentUser}
-            />
-          )}
+          {loadingData && locations.length === 0 ? (
+            <div className="bg-white/90 border border-[#E2E8F0] rounded-2xl p-10 flex items-center justify-center space-x-3 text-xs font-semibold text-[#475569]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+              <span>Loading branch ledger from database...</span>
+            </div>
+          ) : (
+            <>
+              {effectiveTab === 'dashboard' && currentUser.role !== 'OPERATOR' && (
+                <Dashboard
+                  bookings={filteredBookings}
+                  subscriptions={filteredSubscriptions}
+                  locations={locations}
+                  stats={stats}
+                  currentUser={currentUser}
+                  setActiveTab={handleTabChange}
+                  onNavigateSubscriptions={handleNavigateSubscriptions}
+                  onSelectLocationFromDashboard={(locId) => {
+                    if (currentUser.role === 'ADMIN') {
+                      setSelectedLocationFilter(locId);
+                    }
+                  }}
+                />
+              )}
 
-          {/* Plot Map (Admin & Manager only) */}
-          {activeTab === 'cinema-plots' && currentUser.role !== 'OPERATOR' && (
-            <CinemaPlotView
-              bookings={filteredBookings}
-              subscriptions={filteredSubscriptions}
-              setActiveTab={handleTabChange}
-              locationName={activeLocation?.name || 'All Branches'}
-            />
-          )}
+              {effectiveTab === 'booking' && locations.length > 0 && (
+                <CustomerBookingForm
+                  onCreateBooking={handleCreateBooking}
+                  existingBookings={bookings}
+                  setActiveTab={handleTabChange}
+                  services={services.filter((s) => s.active !== false)}
+                  combos={combos.filter((c) => c.active !== false)}
+                  locations={locations}
+                  currentUser={currentUser}
+                />
+              )}
 
-          {/* Subscriptions Hub (Admin & Manager only) */}
-          {activeTab === 'subscriptions' && currentUser.role !== 'OPERATOR' && (
-            <NamePlateSubscriptions
-              subscriptions={filteredSubscriptions}
-              onRenew={handleRenewSubscription}
-              initialFilterPeriod={subscriptionFilter}
-              globalSearchTerm={searchTerm}
-            />
-          )}
+              {effectiveTab === 'cinema-plots' && currentUser.role !== 'OPERATOR' && (
+                <CinemaPlotView
+                  bookings={filteredBookings}
+                  subscriptions={filteredSubscriptions}
+                  setActiveTab={handleTabChange}
+                  locationName={activeLocation?.name || 'All Branches'}
+                />
+              )}
 
-          {/* Field Audit Scanner (Admin & Manager only) */}
-          {activeTab === 'audit' && currentUser.role !== 'OPERATOR' && (
-            <AuditScanner
-              subscriptions={filteredSubscriptions}
-              onLogAudit={handleLogAudit}
-              setActiveTab={handleTabChange}
-            />
-          )}
+              {effectiveTab === 'subscriptions' && currentUser.role !== 'OPERATOR' && (
+                <NamePlateSubscriptions
+                  key={subscriptionFilter}
+                  subscriptions={filteredSubscriptions}
+                  onRenew={handleRenewSubscription}
+                  onLogReminder={handleLogReminder}
+                  initialFilterPeriod={subscriptionFilter}
+                  globalSearchTerm={searchTerm}
+                />
+              )}
 
-          {/* Branch Locations Master (Admin only) */}
-          {activeTab === 'branches' && currentUser.role === 'ADMIN' && (
-            <BranchLocationAdmin
-              locations={locations}
-              onAddLocation={handleAddLocation}
-              onUpdateLocation={handleUpdateLocation}
-            />
-          )}
+              {effectiveTab === 'audit' && currentUser.role !== 'OPERATOR' && (
+                <AuditScanner
+                  subscriptions={filteredSubscriptions}
+                  auditLogs={auditLogs}
+                  activeLocationId={activeLocationId}
+                  onVerifyTag={handleVerifyAuditTag}
+                  setActiveTab={handleTabChange}
+                />
+              )}
 
-          {/* Packages & Services Master (Admin only) */}
-          {activeTab === 'packages' && currentUser.role === 'ADMIN' && (
-            <ServicePackageAdmin
-              services={services}
-              combos={combos}
-              onAddService={handleAddService}
-              onUpdateService={handleUpdateService}
-              onAddCombo={handleAddCombo}
-              onUpdateCombo={handleUpdateCombo}
-            />
-          )}
+              {effectiveTab === 'branches' && currentUser.role === 'ADMIN' && (
+                <BranchLocationAdmin
+                  locations={locations}
+                  onAddLocation={handleAddLocation}
+                  onUpdateLocation={handleUpdateLocation}
+                />
+              )}
 
-          {/* Staff Manager (Admin only) */}
-          {activeTab === 'staff' && currentUser.role === 'ADMIN' && (
-            <StaffManager
-              users={users}
-              locations={locations}
-              onInviteStaff={handleInviteStaff}
-              onRemoveUser={handleRemoveUser}
-            />
+              {effectiveTab === 'packages' && currentUser.role === 'ADMIN' && (
+                <ServicePackageAdmin
+                  services={services}
+                  combos={combos}
+                  onAddService={handleAddService}
+                  onUpdateService={handleUpdateService}
+                  onAddCombo={handleAddCombo}
+                  onUpdateCombo={handleUpdateCombo}
+                />
+              )}
+
+              {effectiveTab === 'staff' && currentUser.role === 'ADMIN' && (
+                <StaffManager
+                  users={users}
+                  locations={locations}
+                  onInviteStaff={handleInviteStaff}
+                  onRemoveUser={handleRemoveUser}
+                />
+              )}
+            </>
           )}
         </main>
 
