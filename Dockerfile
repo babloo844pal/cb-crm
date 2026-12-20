@@ -41,6 +41,12 @@ ENV NODE_ENV=production
 
 RUN npx prisma generate && npm run build
 
+# --- Stage 2b: Self-contained Prisma CLI for one-shot DB schema push ---
+FROM node:20-alpine AS prisma-cli
+RUN apk add --no-cache openssl
+WORKDIR /prisma-cli
+RUN npm install --no-save prisma@6.19.3
+
 # --- Stage 3: Minimal Hardened Production Runtime ---
 FROM node:20-alpine AS runner
 RUN apk add --no-cache openssl wget
@@ -60,11 +66,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
-# Copy Prisma schema, CLI, engines, and idempotent seed script for 1-shot boot
+# Copy Prisma schema, isolated Prisma CLI, and idempotent seed script for 1-shot boot
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_modules/prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=prisma-cli --chown=nextjs:nodejs /prisma-cli/node_modules /app/prisma-cli/node_modules
 
 RUN chmod +x ./scripts/docker-entrypoint.sh
 

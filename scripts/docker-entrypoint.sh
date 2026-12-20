@@ -3,7 +3,7 @@ set -e
 
 if [ "${AUTO_DB_PUSH:-true}" = "true" ]; then
   echo "[cb-crm] Syncing Prisma schema with MySQL..."
-  node ./node_modules/prisma/build/index.js db push --skip-generate
+  node /app/prisma-cli/node_modules/prisma/build/index.js db push --schema=/app/prisma/schema.prisma --skip-generate
 fi
 
 if [ "${AUTO_DB_SEED:-true}" = "true" ]; then
