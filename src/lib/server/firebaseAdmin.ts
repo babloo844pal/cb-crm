@@ -40,7 +40,7 @@ function parseServiceAccount(): ServiceAccount | null {
   if (keyFilePath && keyFilePath.trim().length > 0) {
     const resolved = path.isAbsolute(keyFilePath)
       ? keyFilePath
-      : path.resolve(process.cwd(), keyFilePath);
+      : path.resolve(/*turbopackIgnore: true*/ process.cwd(), keyFilePath);
     if (fs.existsSync(resolved)) {
       try {
         const fileContent = fs.readFileSync(resolved, 'utf8');
