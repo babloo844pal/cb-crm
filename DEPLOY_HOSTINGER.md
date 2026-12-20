@@ -1,41 +1,42 @@
 # Deploying Peaceful Paws CRM (`cb-crm`) on Hostinger VPS (One-Shot Docker Guide)
 
-This guide deploys the **combined Frontend + Backend** Next.js 16 application + MySQL 8.0 in one shot with HTTPS (Let's Encrypt), UFW firewall hardening, and Firebase Google Authentication.
+Complete, copy-paste-ready deployment runbook for the **combined Frontend + Backend** Next.js 16 + MySQL 8.0 + Firebase Google Auth application on a Hostinger KVM VPS.
 
 ---
 
 ## Prerequisites
 
-1. A **Hostinger KVM VPS** (Ubuntu 22.04 or 24.04 LTS; minimum 2 GB RAM recommended for building Next.js images).
-2. A **domain or subdomain** (for example, `crm.yourdomain.com`) pointed via an **A Record** to your Hostinger VPS public IPv4 address (in Hostinger hPanel → **Domains → DNS / Nameservers**).
-3. Your **Firebase project** (`cb-crm-f4895`) with **Authentication → Sign-in method → Google** enabled and your service account JSON (`service-account-cb-crm.json`).
+1. **Hostinger KVM VPS** (Ubuntu 22.04 / 24.04 LTS, minimum 2 GB RAM recommended for building the Next.js Docker image).
+2. **Domain / Subdomain** (e.g., `crm.yourdomain.com`) with a DNS **A Record** pointing to your VPS public IPv4 address (configure in Hostinger hPanel → **Domains → DNS / Nameservers**).
+3. **Firebase Project** (`cb-crm-f4895`):
+   - **Authentication → Sign-in method → Google** enabled.
+   - **Authentication → Settings → Authorized domains** → add `crm.yourdomain.com`.
+   - Service account JSON file (`service-account-cb-crm.json`) downloaded from **Project Settings → Service accounts**.
 
 ---
 
-## Step 1: Add Your Production Domain to Firebase Authorized Domains
-
-Before logging in on your live domain, Firebase must allow OAuth popups from it:
-
-1. Open [Firebase Console](https://console.firebase.google.com/) → select **`cb-crm-f4895`**.
-2. Go to **Authentication → Settings → Authorized domains**.
-3. Click **Add domain** and add `crm.yourdomain.com` (and `yourdomain.com` if applicable).
-
----
-
-## Step 2: Connect to Hostinger VPS & Harden OS / Firewall
-
-SSH into your Hostinger VPS:
+## Step 1: SSH into VPS, Install Dependencies & Configure Firewall
 
 ```bash
 ssh root@YOUR_VPS_IP
 ```
 
-Update packages and configure **UFW firewall** so ONLY SSH (`22`), HTTP (`80`), and HTTPS (`443`) are reachable from the internet (port `3002` and MySQL `3306` remain private on localhost/Docker network):
+Install Git, Nginx, Certbot, UFW, and Docker (if not already installed):
 
 ```bash
 apt update && apt upgrade -y
 apt install -y ca-certificates curl gnupg git ufw nginx certbot python3-certbot-nginx
 
+# Install Docker & Docker Compose plugin (skip if already installed)
+curl -fsSL https://get.docker.com | sh
+systemctl enable --now docker
+docker --version
+docker compose version
+```
+
+Configure UFW firewall so only SSH (`22`), HTTP (`80`), and HTTPS (`443`) are exposed publicly (application port `3002` and MySQL `3306` remain private):
+
+```bash
 ufw allow OpenSSH
 ufw allow 80/tcp
 ufw allow 443/tcp
@@ -45,38 +46,54 @@ ufw status
 
 ---
 
-## Step 3: Install Docker & Docker Compose (Skip if already installed on Hostinger Docker VPS)
+## Step 2: Git Clone & Branch Checkout Steps
 
-```bash
-curl -fsSL https://get.docker.com | sh
-systemctl enable --now docker
-docker --version
-docker compose version
-```
-
----
-
-## Step 4: Clone the Repository on Hostinger VPS
+### 2A. Fresh Clone & Checkout Branch
 
 ```bash
 mkdir -p /opt/cb-crm
 cd /opt/cb-crm
-git clone -b feature/backend-api-security https://github.com/babloo844pal/cb-crm.git .
+
+# Clone the repository (use SSH or HTTPS)
+git clone https://github.com/babloo844pal/cb-crm.git .
+
+# Fetch all remote branches and checkout the backend deployment branch
+git fetch --all --prune
+git checkout -b feature/backend-api-security origin/feature/backend-api-security
+
+# Verify you are on the right branch and latest commit
+git branch -vv
+git log -n 3 --oneline
 ```
-*(Once merged to `main`, clone `main` instead. Use an SSH deploy key or fine-grained read-only GitHub token—never embed a personal admin PAT in git URLs.)*
+
+> **Note:** Once `feature/backend-api-security` is merged into `main`, switch with:
+> ```bash
+> git fetch --all --prune
+> git checkout main
+> git pull origin main
+> ```
+
+### 2B. Pulling Future Updates on an Existing VPS
+
+```bash
+cd /opt/cb-crm
+git fetch --all --prune
+git checkout feature/backend-api-security
+git pull origin feature/backend-api-security
+git status
+```
 
 ---
 
-## Step 5: Upload Firebase Service Account & Configure `.env`
+## Step 3: Upload Service Account & Configure `.env`
 
-### 5A. Upload `service-account-cb-crm.json` securely from your local machine
-Run this **from your local computer**:
+### 3A. Upload `service-account-cb-crm.json` (Run from your LOCAL machine)
 
 ```bash
 scp /path/to/service-account-cb-crm.json root@YOUR_VPS_IP:/opt/cb-crm/service-account-cb-crm.json
 ```
 
-Back **on the VPS**, lock down file ownership so ONLY the container's non-root `nextjs` user (UID `1001`) can read it:
+Back **on the Hostinger VPS**, lock permissions so only the container's non-root `nextjs` user (UID `1001`) can read it:
 
 ```bash
 cd /opt/cb-crm
@@ -84,29 +101,30 @@ chown 1001:1001 service-account-cb-crm.json
 chmod 400 service-account-cb-crm.json
 ```
 
-### 5B. Create `/opt/cb-crm/.env`
+### 3B. Create & Lock `/opt/cb-crm/.env`
 
 ```bash
+cd /opt/cb-crm
 cp .env.example .env
 nano .env
 ```
 
-Fill in the production values (remember: if your MySQL password contains `@`, URL-encode it as `%40` in `DOCKER_DATABASE_URL`!):
+Set your production values (important: URL-encode `@` as `%40` inside `DOCKER_DATABASE_URL`!):
 
 ```env
-# --- Scenario A: Standalone MySQL (using docker-compose.yml) ---
+# --- Option A: Standalone MySQL (docker-compose.yml) ---
 MYSQL_DATABASE="cb_crm"
 MYSQL_USER="kryda_db_user"
 MYSQL_PASSWORD="YOUR_STRONG_DB_PASSWORD"
 MYSQL_ROOT_PASSWORD="YOUR_STRONG_ROOT_PASSWORD"
 DOCKER_DATABASE_URL="mysql://kryda_db_user:YOUR_URL_ENCODED_PASSWORD@mysql:3306/cb_crm?connection_limit=10"
 
-# --- Scenario B: Reusing existing safegen-mysql (using docker-compose.safegen.yml) ---
+# --- Option B: Reusing existing safegen-mysql (docker-compose.safegen.yml) ---
 # DOCKER_DATABASE_URL="mysql://kryda_db_user:YOUR_URL_ENCODED_PASSWORD@safegen-mysql:3306/cb_crm?connection_limit=10"
-# Check exact network name with `docker network ls | grep safegen`
+# Find exact Docker network name with: docker network ls | grep safegen
 # SAFEGEN_NETWORK="safegen-network"
 
-# Firebase Public Web Config (baked into browser bundle at build time)
+# Firebase Public Web Config (embedded in client bundle during `docker build`)
 NEXT_PUBLIC_FIREBASE_API_KEY="YOUR_FIREBASE_WEB_API_KEY"
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="YOUR_PROJECT_ID.firebaseapp.com"
 NEXT_PUBLIC_FIREBASE_PROJECT_ID="YOUR_PROJECT_ID"
@@ -120,14 +138,14 @@ FIREBASE_PROJECT_ID="YOUR_PROJECT_ID"
 BOOTSTRAP_ADMIN_EMAIL="krydacloud@gmail.com"
 SESSION_COOKIE_DAYS="5"
 
-# Bind only to localhost; Nginx proxies public HTTPS -> 127.0.0.1:3002
+# Bind only to 127.0.0.1 so Nginx handles public HTTPS on 80/443
 APP_BIND_HOST="127.0.0.1"
 APP_PORT="3002"
 AUTO_DB_PUSH="true"
 AUTO_DB_SEED="true"
 ```
 
-Lock `.env` permissions:
+Lock `.env` file permissions:
 
 ```bash
 chmod 600 /opt/cb-crm/.env
@@ -135,131 +153,227 @@ chmod 600 /opt/cb-crm/.env
 
 ---
 
-## Step 6: One-Shot Docker Build & Launch
+## Step 4: Docker Build & One-Shot Startup Steps
 
-### Option A — Fresh VPS (starts MySQL 8.0 + combined `cb-crm` Frontend/Backend + pushes schema + seeds Admin):
+Check that your chosen `APP_PORT` (default `3002`) is free on the VPS:
+
+```bash
+ss -tulpn | grep :3002 || echo "Port 3002 is free"
+```
+*(If `3002` is already used by another app, change `APP_PORT="3010"` in `.env` and use `3010` in Nginx below.)*
+
+### Option A — Fresh VPS (Builds combined `cb-crm` Frontend+Backend + starts MySQL 8.0)
 
 ```bash
 cd /opt/cb-crm
-docker compose up -d --build
+
+# 1. Build the combined multi-stage Docker image (passes NEXT_PUBLIC_FIREBASE_* build args from .env)
+docker compose build
+
+# 2. Start MySQL + cb-crm app in detached mode (automatically runs prisma db push & seed on boot)
+docker compose up -d
+
+# 3. Watch startup logs until "Ready" appears
+docker compose logs -f cb-crm
 ```
 
-### Option B — Same VPS already running `safegen-mysql` on `safegen-network`:
+*(For a clean rebuild without Docker cache after changing `.env` `NEXT_PUBLIC_*` vars: `docker compose build --no-cache && docker compose up -d`.)*
 
-First ensure the `cb_crm` database exists and `kryda_db_user` has privileges on it:
+### Option B — VPS Already Running `safegen-mysql` on `safegen-network`
 
-```bash
-docker exec -i safegen-mysql mysql -uroot -p'YOUR_ROOT_PASSWORD' <<'SQL'
-CREATE DATABASE IF NOT EXISTS cb_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-GRANT ALL PRIVILEGES ON cb_crm.* TO 'kryda_db_user'@'%';
-FLUSH PRIVILEGES;
-SQL
-```
-
-Then launch the combined `cb-crm` container connected to `safegen-network`:
-
-```bash
-cd /opt/cb-crm
-docker compose -f docker-compose.safegen.yml up -d --build
-```
-
-### Verify Container Health
-
-```bash
-docker ps
-docker logs -f cb-crm-app --tail 50
-curl -s http://127.0.0.1:3002/api/health
-```
-
-Expected response:
-```json
-{"status":"ok","database":"connected","firebaseAdminConfigured":true,"timestamp":"..."}
-```
+1. Create the `cb_crm` database and grant privileges to `kryda_db_user`:
+   ```bash
+   docker exec -i safegen-mysql mysql -uroot -p'YOUR_ROOT_PASSWORD' <<'SQL'
+   CREATE DATABASE IF NOT EXISTS cb_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   GRANT ALL PRIVILEGES ON cb_crm.* TO 'kryda_db_user'@'%';
+   FLUSH PRIVILEGES;
+   SQL
+   ```
+2. Find the exact Docker network name used by `safegen-mysql` and set `SAFEGEN_NETWORK` in `.env`:
+   ```bash
+   docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' safegen-mysql
+   ```
+3. Build and start the combined `cb-crm` container:
+   ```bash
+   cd /opt/cb-crm
+   docker compose -f docker-compose.safegen.yml build
+   docker compose -f docker-compose.safegen.yml up -d
+   docker compose -f docker-compose.safegen.yml logs -f cb-crm
+   ```
 
 ---
 
-## Step 7: Configure Nginx Reverse Proxy + Free HTTPS SSL (Let's Encrypt)
+## Step 5: Nginx Reverse Proxy & HTTPS (Let's Encrypt) Setup Steps
 
-Create `/etc/nginx/sites-available/cb-crm`:
+### 5A. Create the Nginx Server Block
+
+Replace `crm.yourdomain.com` with your domain (and `3002` if you changed `APP_PORT` in `.env`):
 
 ```bash
 cat <<'EOF' > /etc/nginx/sites-available/cb-crm
 server {
     listen 80;
+    listen [::]:80;
     server_name crm.yourdomain.com;
 
-    # Limit body size to prevent payload abuse
+    # Reject oversized payloads at the edge
     client_max_body_size 5M;
+
+    # Hide Nginx version
+    server_tokens off;
 
     location / {
         proxy_pass http://127.0.0.1:3002;
         proxy_http_version 1.1;
+
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
+
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+
+        proxy_connect_timeout 30s;
+        proxy_send_timeout 60s;
         proxy_read_timeout 60s;
     }
 }
 EOF
-
-ln -sf /etc/nginx/sites-available/cb-crm /etc/nginx/sites-enabled/cb-crm
-nginx -t && systemctl reload nginx
 ```
 
-Issue an automatic HTTPS certificate with Certbot (auto-renews via systemd timer):
+### 5B. Enable Site, Test Syntax & Reload Nginx
 
 ```bash
-certbot --nginx -d crm.yourdomain.com --non-interactive --agree-tos -m krydacloud@gmail.com --redirect
+# Enable site symlink
+ln -sf /etc/nginx/sites-available/cb-crm /etc/nginx/sites-enabled/cb-crm
+
+# Optional: disable default catch-all site if unused
+rm -f /etc/nginx/sites-enabled/default
+
+# Validate Nginx config before reloading
+nginx -t
+
+# Reload Nginx
+systemctl enable --now nginx
+systemctl reload nginx
 ```
 
-> **Important:** Because `__session` cookies use `Secure` in production, always access the deployed CRM over **`https://crm.yourdomain.com`** (never plain HTTP).
+### 5C. Issue & Auto-Renew Free Let's Encrypt HTTPS Certificate
+
+```bash
+certbot --nginx \
+  -d crm.yourdomain.com \
+  --non-interactive \
+  --agree-tos \
+  -m krydacloud@gmail.com \
+  --redirect
+
+# Verify automatic SSL renewal works
+certbot renew --dry-run
+```
+
+> **Important:** Session cookies (`__session`) are marked `Secure` in production, so always open the CRM over **`https://crm.yourdomain.com`**.
 
 ---
 
-## Step 8: Post-Deployment Security & Verification Checklist
+## Step 6: Verify the Running Instance (Full Checklist)
 
-1. Open `https://crm.yourdomain.com` → Sign in with **`krydacloud@gmail.com`** via Google.
-2. Verify security checks from your local terminal:
-   ```bash
-   # Health check
-   curl -s https://crm.yourdomain.com/api/health
+Run these verification checks on the VPS (and from your local machine) to confirm every layer—Docker, MySQL, Firebase Admin, Nginx HTTPS, and security controls—is working properly.
 
-   # Unauthenticated API must return 401
-   curl -i https://crm.yourdomain.com/api/bootstrap
+### 6A. Verify Docker Container & Boot Logs
 
-   # Cross-origin POST must return 403
-   curl -i -X POST -H "Origin: https://evil.example" https://crm.yourdomain.com/api/bookings
+```bash
+# Container must show Status: Up ... (healthy)
+docker ps --filter name=cb-crm-app
 
-   # Verify CSP, HSTS, X-Frame-Options headers
-   curl -sI https://crm.yourdomain.com/
-   ```
-3. **Rotate exposed keys before public launch:** If you pasted your Firebase service account key or GitHub PAT anywhere during development, generate a fresh Firebase service account key in Firebase Console and update `/opt/cb-crm/service-account-cb-crm.json`.
+# Confirm Prisma sync, seed, and Next.js startup succeeded
+docker logs cb-crm-app --tail 40
+```
+
+Expected log lines:
+```text
+[cb-crm] Syncing Prisma schema with MySQL...
+[cb-crm] Running idempotent baseline seed...
+[seed] Bootstrap Admin ready: krydacloud@gmail.com
+[cb-crm] Starting Peaceful Paws CRM fullstack server on 0.0.0.0:3000...
+✓ Ready
+```
+
+### 6B. Verify Local Container Endpoint (Before/Behind Nginx)
+
+```bash
+curl -sS -w "\nHTTP %{http_code}\n" http://127.0.0.1:3002/api/health
+```
+Expected: `HTTP 200` with `{"status":"ok","database":"connected","firebaseAdminConfigured":true,...}`.
+
+### 6C. Verify Public HTTPS Endpoint via Nginx
+
+```bash
+# 1. Health check over HTTPS -> expect HTTP 200
+curl -sS -w "\nHTTP %{http_code}\n" https://crm.yourdomain.com/api/health
+
+# 2. Unauthenticated API access -> expect HTTP 401 UNAUTHORIZED
+curl -sS -w "\nHTTP %{http_code}\n" https://crm.yourdomain.com/api/bootstrap
+
+# 3. Cross-origin CSRF protection -> expect HTTP 403 CSRF_ORIGIN_MISMATCH
+curl -sS -w "\nHTTP %{http_code}\n" -X POST \
+  -H "Origin: https://evil.example.com" \
+  -H "Content-Type: application/json" \
+  -d '{}' \
+  https://crm.yourdomain.com/api/bookings
+
+# 4. Security headers on main page -> verify CSP, HSTS, X-Frame-Options, nosniff
+curl -sSI https://crm.yourdomain.com/ | grep -iE "^(HTTP/|content-security-policy|strict-transport-security|x-frame-options|x-content-type-options|referrer-policy|permissions-policy|x-powered-by)"
+```
+
+### 6D. Verify MySQL Tables & Seeded Admin User
+
+```bash
+# Replace `cb-crm-mysql` with `safegen-mysql` if using Option B
+docker exec cb-crm-mysql mysql -ukryda_db_user -p'YOUR_DB_PASSWORD' -e "
+  USE cb_crm;
+  SHOW TABLES;
+  SELECT uid, email, role, status FROM users;
+"
+```
+
+### 6E. Verify Live Browser Login & Fullstack Flow
+
+1. Open **`https://crm.yourdomain.com`** in your browser.
+2. Verify the **Sign In with Authorized Google Account** gate appears (no public dashboard or demo role switcher).
+3. Click **Sign In with Authorized Google Account** and log in with **`krydacloud@gmail.com`**.
+4. Confirm:
+   - Dashboard loads live MySQL stats & branches (`South Peaceful Haven`, `North Paws Memorial Park`, `East Tranquil Pet Crematorium`).
+   - Creating a test booking persists across a full browser refresh (`Ctrl+Shift+R`).
+   - Signing in with any uninvited Google account is rejected with `403`.
 
 ---
 
-## Step 9: Routine Updates & Automated Daily MySQL Backups
+## Step 7: Redeploy Updates & Automated Daily MySQL Backups
 
-### Redeploy latest code in one shot
+### Zero-Friction Redeploy (After Pushing New Code)
+
 ```bash
 cd /opt/cb-crm
-git pull origin main
-docker compose up -d --build
-# (or: docker compose -f docker-compose.safegen.yml up -d --build)
+git pull origin feature/backend-api-security   # or `main` once merged
+docker compose build && docker compose up -d
+# (If using shared safegen-mysql: docker compose -f docker-compose.safegen.yml build && docker compose -f docker-compose.safegen.yml up -d)
+curl -s https://crm.yourdomain.com/api/health
 ```
 
-### Automated Daily MySQL Backup (Cron)
+### Automated Daily MySQL Backups (14-Day Retention)
+
 ```bash
 mkdir -p /opt/backups/cb-crm && chmod 700 /opt/backups/cb-crm
 
 cat <<'EOF' > /etc/cron.daily/cb-crm-mysql-backup
 #!/bin/sh
 set -e
-source /opt/cb-crm/.env
+. /opt/cb-crm/.env
 STAMP=$(date +%Y%m%d-%H%M%S)
+# Change `cb-crm-mysql` to `safegen-mysql` if using Option B
 docker exec cb-crm-mysql mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction cb_crm \
   | gzip > "/opt/backups/cb-crm/cb_crm-${STAMP}.sql.gz"
 find /opt/backups/cb-crm -type f -name "*.sql.gz" -mtime +14 -delete
@@ -267,4 +381,3 @@ EOF
 
 chmod 700 /etc/cron.daily/cb-crm-mysql-backup
 ```
-*(If using `safegen-mysql`, replace `cb-crm-mysql` with `safegen-mysql` in the backup script.)*
