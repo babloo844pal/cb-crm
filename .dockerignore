@@ -1,0 +1,32 @@
+# Dependencies & Build Artifacts
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# Git & Editor
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Secrets & Local Environment Files (NEVER bake into Docker image!)
+.env
+.env.*
+!.env.example
+service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+
+# Non-runtime docs & tooling
+.agents
+design-system
+README.md
+DEPLOY_HOSTINGER.md
+docker-compose*.yml
+Dockerfile
+npm-debug.log*

@@ -1,0 +1,201 @@
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  console.log('[seed] Ensuring Peaceful Paws CRM baseline records exist...');
+
+  const locations = [
+    {
+      id: 'LOC-1',
+      name: 'South Peaceful Haven (HQ)',
+      code: 'SPH-SOUTH',
+      address: 'Plot 45, Green Valley Sector 12, South Region, City',
+      phone: '+91 98765 00001',
+      totalPlots: 60,
+      occupiedPlots: 0,
+      availablePlots: 60,
+      supportedServices: ['BURIAL', 'CREMATION'],
+    },
+    {
+      id: 'LOC-2',
+      name: 'North Paws Memorial Park',
+      code: 'NPM-NORTH',
+      address: 'Survey 102, Lake Road, North District, City',
+      phone: '+91 98765 00002',
+      totalPlots: 40,
+      occupiedPlots: 0,
+      availablePlots: 40,
+      supportedServices: ['BURIAL'],
+    },
+    {
+      id: 'LOC-3',
+      name: 'East Tranquil Pet Crematorium',
+      code: 'ETP-EAST',
+      address: 'Highway 4, East Bypass Zone, City',
+      phone: '+91 98765 00003',
+      totalPlots: 0,
+      occupiedPlots: 0,
+      availablePlots: 0,
+      supportedServices: ['CREMATION'],
+    },
+  ];
+
+  for (const loc of locations) {
+    await prisma.location.upsert({
+      where: { id: loc.id },
+      update: {},
+      create: loc,
+    });
+  }
+
+  const services = [
+    {
+      id: 'SRV-101',
+      name: 'Standard Burial Plot Service',
+      description: 'Ground preparation, grave digging, basic casket lining, and burial ceremony.',
+      price: 8000,
+      category: 'BURIAL',
+      isSubscription: false,
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+    {
+      id: 'SRV-102',
+      name: '1-Year Pet Name Plate Subscription',
+      description: 'Custom engraved metal name plate with tamper-evident QR code tag. Valid for 1 year.',
+      price: 5000,
+      category: 'NAME_PLATE',
+      isSubscription: true,
+      subscriptionYears: 1,
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+    {
+      id: 'SRV-103',
+      name: 'Individual Cremation & Urn',
+      description: 'Private cremation with ceramic keepsake urn.',
+      price: 9500,
+      category: 'CREMATION',
+      isSubscription: false,
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+    {
+      id: 'SRV-104',
+      name: 'Annual Grave Maintenance & Flowers',
+      description: 'Bi-monthly cleaning, fresh flower placement, and grass trimming for 1 year.',
+      price: 3000,
+      category: 'MAINTENANCE',
+      isSubscription: true,
+      subscriptionYears: 1,
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+    {
+      id: 'SRV-105',
+      name: 'Premium Teakwood Casket Upgrade',
+      description: 'Handcrafted teakwood casket with velvet lining.',
+      price: 4500,
+      category: 'ADDON',
+      isSubscription: false,
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+  ];
+
+  for (const srv of services) {
+    await prisma.serviceItem.upsert({
+      where: { id: srv.id },
+      update: {},
+      create: srv,
+    });
+  }
+
+  const combos = [
+    {
+      id: 'CMB-001',
+      packageName: 'Standard Burial + 1-Year Name Plate Combo',
+      description:
+        'Includes Ground Burial Plot Service (₹8,000) + 1-Year Scannable Name Plate Subscription (₹5,000).',
+      bundledServiceIds: ['SRV-101', 'SRV-102'],
+      totalOriginalPrice: 13000,
+      comboPrice: 11500,
+      savings: 1500,
+      includesNamePlate: true,
+      category: 'BURIAL',
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+    {
+      id: 'CMB-002',
+      packageName: 'VIP Memorial Shrine & Teak Casket Package',
+      description:
+        'Includes Burial Service (₹8,000) + Name Plate (₹5,000) + Teak Casket (₹4,500) + 1-Yr Maintenance (₹3,000).',
+      bundledServiceIds: ['SRV-101', 'SRV-102', 'SRV-104', 'SRV-105'],
+      totalOriginalPrice: 20500,
+      comboPrice: 17500,
+      savings: 3000,
+      includesNamePlate: true,
+      category: 'BURIAL',
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+    {
+      id: 'CMB-003',
+      packageName: 'Eco Cremation & Memory Urn Package',
+      description: 'Private cremation service (₹9,500) + Custom Memory Name Plate (₹5,000).',
+      bundledServiceIds: ['SRV-103', 'SRV-102'],
+      totalOriginalPrice: 14500,
+      comboPrice: 13000,
+      savings: 1500,
+      includesNamePlate: true,
+      category: 'CREMATION',
+      active: true,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+    },
+  ];
+
+  for (const cmb of combos) {
+    await prisma.comboPackage.upsert({
+      where: { id: cmb.id },
+      update: {},
+      create: cmb,
+    });
+  }
+
+  const adminEmail = (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase();
+  if (adminEmail) {
+    await prisma.user.upsert({
+      where: { email: adminEmail },
+      update: {},
+      create: {
+        uid: 'USR-ADMIN-01',
+        email: adminEmail,
+        displayName: 'System Administrator',
+        role: 'ADMIN',
+        status: 'ACTIVE',
+      },
+    });
+    console.log(`[seed] Bootstrap Admin ready: ${adminEmail}`);
+  } else {
+    console.log('[seed] BOOTSTRAP_ADMIN_EMAIL not set; skipping admin user seed.');
+  }
+}
+
+main()
+  .catch((err) => {
+    console.error('[seed] Failed:', err);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
