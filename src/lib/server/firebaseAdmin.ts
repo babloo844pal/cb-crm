@@ -41,7 +41,7 @@ function parseServiceAccount(): ServiceAccount | null {
     const resolved = path.isAbsolute(keyFilePath)
       ? keyFilePath
       : path.resolve(/*turbopackIgnore: true*/ process.cwd(), keyFilePath);
-    if (fs.existsSync(resolved)) {
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
       try {
         const fileContent = fs.readFileSync(resolved, 'utf8');
         const parsed = parseJsonServiceAccount(fileContent);
