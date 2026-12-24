@@ -68,6 +68,21 @@ enum SubscriptionStatus {
   PENDING_RENEWAL
 }
 
+enum BillSourceType {
+  BOOKING
+  RENEWAL
+}
+
+enum BillStatus {
+  PAID
+  CANCELLED
+}
+
+enum DeliveryChannel {
+  WHATSAPP
+  EMAIL
+}
+
 model Location {
   id                String                  @id @db.VarChar(64)
   name              String                  @db.VarChar(160)
@@ -86,6 +101,8 @@ model Location {
   subscriptions     NamePlateSubscription[]
   renewals          SubscriptionRenewal[]
   auditLogs         AuditLog[]
+  bills             Bill[]
+  billSequences     BillSequence[]
 
   @@map("locations")
 }
@@ -107,6 +124,8 @@ model User {
   createdBookings    CustomerBooking[]
   renewalsProcessed  SubscriptionRenewal[]
   auditLogsScanned   AuditLog[]
+  billsIssued        Bill[]
+  billDeliveries     BillDeliveryLog[]
 
   @@index([assignedLocationId])
   @@index([role, status])
@@ -162,6 +181,7 @@ model CustomerBooking {
   customerName           String                 @db.VarChar(160)
   customerPhone          String                 @db.VarChar(32)
   whatsappNumber         String                 @db.VarChar(32)
+  customerEmail          String?                @db.VarChar(255)
   address                String                 @db.VarChar(500)
   petName                String                 @db.VarChar(120)
   petType                PetType                @default(Dog)
@@ -188,6 +208,7 @@ model CustomerBooking {
   comboPackage           ComboPackage?          @relation(fields: [selectedComboPackageId], references: [id], onDelete: SetNull)
   createdByUser          User?                  @relation(fields: [createdByUserId], references: [uid], onDelete: SetNull)
   subscription           NamePlateSubscription?
+  bills                  Bill[]
 
   @@index([locationId, createdAt])
   @@index([bookingDate])
@@ -224,6 +245,7 @@ model NamePlateSubscription {
   location           Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
   renewals           SubscriptionRenewal[]
   auditLogs          AuditLog[]
+  bills              Bill[]
 
   @@index([locationId, expiryDate])
   @@index([expiryDate])
@@ -244,6 +266,7 @@ model SubscriptionRenewal {
   subscription       NamePlateSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
   location           Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
   renewedByUser      User?                 @relation(fields: [renewedByUserId], references: [uid], onDelete: SetNull)
+  bill               Bill?
 
   @@index([locationId, renewedAt])
   @@index([subscriptionId])
@@ -272,4 +295,111 @@ model AuditLog {
   @@index([locationId, scannedAt])
   @@index([tagSerial])
   @@map("audit_logs")
+}
+
+model BillSequence {
+  id            String   @id @db.VarChar(64)
+  locationId    String   @db.VarChar(64)
+  financialYear String   @db.VarChar(16)
+  lastNumber    Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  location      Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, financialYear])
+  @@map("bill_sequences")
+}
+
+model Bill {
+  id                String                 @id @db.VarChar(64)
+  billNumber        String                 @unique @db.VarChar(32)
+  financialYear     String                 @db.VarChar(16)
+  sourceType        BillSourceType         @default(BOOKING)
+  status            BillStatus             @default(PAID)
+  locationId        String                 @db.VarChar(64)
+  locationName      String                 @db.VarChar(160)
+  locationCode      String                 @db.VarChar(32)
+  locationAddress   String                 @db.VarChar(400)
+  locationPhone     String                 @db.VarChar(32)
+  bookingId         String?                @db.VarChar(64)
+  subscriptionId    String?                @db.VarChar(64)
+  renewalId         String?                @unique @db.VarChar(64)
+  customerName      String                 @db.VarChar(160)
+  customerPhone     String                 @db.VarChar(32)
+  whatsappNumber    String                 @db.VarChar(32)
+  customerEmail     String?                @db.VarChar(255)
+  customerAddress   String                 @db.VarChar(500)
+  petName           String                 @db.VarChar(120)
+  petType           String                 @db.VarChar(32)
+  petBreed          String?                @db.VarChar(120)
+  serviceType       ServiceType?
+  tagSerial         String?                @db.VarChar(64)
+  qrCodeUrl         String?                @db.Text
+  comboPackageName  String?                @db.VarChar(180)
+  subtotal          Int
+  discountAmount    Int                    @default(0)
+  totalAmount       Int
+  amountInWords     String                 @db.VarChar(300)
+  paymentMethod     PaymentMethod
+  billDate          String                 @db.VarChar(16)
+  issuedAt          DateTime               @default(now())
+  issuedByUserId    String?                @db.VarChar(64)
+  issuedByStaff     String                 @db.VarChar(160)
+  notes             String?                @db.VarChar(600)
+  publicToken       String                 @unique @db.VarChar(64)
+  whatsappSentAt    DateTime?
+  cancelledAt       DateTime?
+  cancelReason      String?                @db.VarChar(300)
+  cancelledByStaff  String?                @db.VarChar(160)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  location          Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  booking           CustomerBooking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  subscription      NamePlateSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  renewal           SubscriptionRenewal?   @relation(fields: [renewalId], references: [id], onDelete: SetNull)
+  issuedByUser      User?                  @relation(fields: [issuedByUserId], references: [uid], onDelete: SetNull)
+  lineItems         BillLineItem[]
+  deliveries        BillDeliveryLog[]
+
+  @@index([locationId, billDate])
+  @@index([billDate, status])
+  @@index([financialYear])
+  @@index([customerName])
+  @@map("bills")
+}
+
+model BillLineItem {
+  id           String  @id @db.VarChar(64)
+  billId       String  @db.VarChar(64)
+  serviceId    String? @db.VarChar(64)
+  itemName     String  @db.VarChar(180)
+  itemCategory String  @db.VarChar(32)
+  quantity     Int     @default(1)
+  unitPrice    Int
+  lineTotal    Int
+  sortOrder    Int     @default(0)
+
+  bill         Bill    @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+  @@index([serviceId])
+  @@index([itemCategory])
+  @@map("bill_line_items")
+}
+
+model BillDeliveryLog {
+  id           String          @id @db.VarChar(64)
+  billId       String          @db.VarChar(64)
+  channel      DeliveryChannel
+  recipient    String          @db.VarChar(255)
+  sentByUserId String?         @db.VarChar(64)
+  sentByStaff  String          @db.VarChar(160)
+  sentAt       DateTime        @default(now())
+
+  bill         Bill            @relation(fields: [billId], references: [id], onDelete: Cascade)
+  sentByUser   User?           @relation(fields: [sentByUserId], references: [uid], onDelete: SetNull)
+
+  @@index([billId, sentAt])
+  @@map("bill_delivery_logs")
 }

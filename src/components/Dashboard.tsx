@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CustomerBooking, NamePlateSubscription, Location, RevenueStats } from '../lib/types';
+import {
+  BillRecord,
+  CustomerBooking,
+  NamePlateSubscription,
+  Location,
+  RevenueStats,
+} from '../lib/types';
 import {
   CheckCircle2,
   Building2,
@@ -31,6 +37,7 @@ import { AppUser } from '../lib/types';
 
 interface DashboardProps {
   bookings: CustomerBooking[];
+  bills?: BillRecord[];
   subscriptions: NamePlateSubscription[];
   locations: Location[];
   stats: RevenueStats;
@@ -38,10 +45,12 @@ interface DashboardProps {
   setActiveTab: (tab: string) => void;
   onNavigateSubscriptions?: (filter: SubscriptionFilterPeriod) => void;
   onSelectLocationFromDashboard?: (locationId: string) => void;
+  onViewBill?: (bill: BillRecord) => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
   bookings,
+  bills = [],
   subscriptions,
   locations,
   stats,
@@ -49,6 +58,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   setActiveTab,
   onNavigateSubscriptions,
   onSelectLocationFromDashboard,
+  onViewBill,
 }) => {
   const [selectedReceiptBooking, setSelectedReceiptBooking] = useState<CustomerBooking | null>(null);
 
@@ -493,7 +503,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   key={b.id}
                   type="button"
-                  onClick={() => setSelectedReceiptBooking(b)}
+                  onClick={() => {
+                    const matchedBill = bills.find(
+                      (bill) => bill.bookingId === b.id || bill.billNumber === b.receiptNo
+                    );
+                    if (matchedBill && onViewBill) {
+                      onViewBill(matchedBill);
+                    } else {
+                      setSelectedReceiptBooking(b);
+                    }
+                  }}
                   className="w-full text-left p-3 bg-[#F8FAFC] hover:bg-[#EFF6FF]/70 border border-[#E2E8F0] hover:border-[#2563EB] rounded-xl text-xs flex items-center justify-between cursor-pointer transition-all duration-200 shadow-2xs"
                 >
                   <div>

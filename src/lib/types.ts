@@ -150,3 +150,139 @@ export interface RevenueStats {
   expiringIn15Days: number;
   expiringIn30Days: number;
 }
+
+export type BillSourceType = 'BOOKING' | 'RENEWAL';
+export type BillStatus = 'PAID' | 'CANCELLED';
+
+export interface BillLineItem {
+  id: string;
+  serviceId?: string;
+  itemName: string;
+  itemCategory: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  sortOrder: number;
+}
+
+export interface BillRecord {
+  id: string;
+  billNumber: string;
+  financialYear: string;
+  sourceType: BillSourceType;
+  status: BillStatus;
+  locationId: string;
+  locationName: string;
+  locationCode: string;
+  locationAddress: string;
+  locationPhone: string;
+  bookingId?: string;
+  subscriptionId?: string;
+  renewalId?: string;
+  customerName: string;
+  customerPhone: string;
+  whatsappNumber: string;
+  customerEmail?: string;
+  customerAddress: string;
+  petName: string;
+  petType: string;
+  petBreed?: string;
+  serviceType?: ServiceType;
+  tagSerial?: string;
+  qrCodeUrl?: string;
+  comboPackageName?: string;
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  amountInWords: string;
+  paymentMethod: 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+  billDate: string;
+  issuedAt: string;
+  issuedByStaff: string;
+  notes?: string;
+  publicToken: string;
+  whatsappSentAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  cancelledByStaff?: string;
+  lineItems: BillLineItem[];
+}
+
+export interface PublicBillRecord {
+  billNumber: string;
+  financialYear: string;
+  sourceType: BillSourceType;
+  status: BillStatus;
+  locationName: string;
+  locationCode: string;
+  locationAddress: string;
+  locationPhone: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  petName: string;
+  petType: string;
+  petBreed?: string;
+  serviceType?: ServiceType;
+  tagSerial?: string;
+  qrCodeUrl?: string;
+  comboPackageName?: string;
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  amountInWords: string;
+  paymentMethod: 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+  billDate: string;
+  issuedAt: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  lineItems: BillLineItem[];
+}
+
+export interface BillingSummaryStats {
+  totalBills: number;
+  paidBills: number;
+  cancelledBills: number;
+  grossSubtotal: number;
+  totalDiscount: number;
+  netCollected: number;
+  cashCollected: number;
+  digitalCollected: number;
+}
+
+export interface DateWiseAccountingRow {
+  date: string;
+  billCount: number;
+  cashAmount: number;
+  digitalAmount: number;
+  discountAmount: number;
+  totalCollected: number;
+}
+
+export interface LocationWiseAccountingRow {
+  locationId: string;
+  locationName: string;
+  locationCode: string;
+  billCount: number;
+  cashAmount: number;
+  digitalAmount: number;
+  totalCollected: number;
+}
+
+export interface ServiceWiseAccountingRow {
+  serviceKey: string;
+  itemName: string;
+  itemCategory: string;
+  quantitySold: number;
+  billCount: number;
+  grossAmount: number;
+  estimatedNetAmount: number;
+}
+
+export interface BillsAccountingResponse {
+  bills: BillRecord[];
+  summary: BillingSummaryStats;
+  dateWise: DateWiseAccountingRow[];
+  locationWise: LocationWiseAccountingRow[];
+  serviceWise: ServiceWiseAccountingRow[];
+}

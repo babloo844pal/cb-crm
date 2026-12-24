@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import {
+  BillRecord,
   CustomerBooking,
   ServiceItem,
   ComboPackage,
@@ -40,7 +41,12 @@ import type { CreateBookingInput } from '../lib/apiClient';
 interface CustomerBookingProps {
   onCreateBooking: (
     input: CreateBookingInput
-  ) => Promise<{ booking: CustomerBooking; subscription?: NamePlateSubscription }>;
+  ) => Promise<{
+    booking: CustomerBooking;
+    subscription?: NamePlateSubscription;
+    bill: BillRecord;
+  }>;
+  onOpenBill?: (bill: BillRecord) => void;
   existingBookings?: CustomerBooking[];
   setActiveTab: (tab: string) => void;
   services: ServiceItem[];
@@ -51,6 +57,7 @@ interface CustomerBookingProps {
 
 export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   onCreateBooking,
+  onOpenBill,
   // [DISABLED FOR NOW: Occupied plot check]
   // existingBookings = [],
   setActiveTab,
@@ -322,11 +329,16 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
 
       const created = await onCreateBooking(payload);
 
-      setReceiptModal({
-        booking: created.booking,
-        subscription: created.subscription,
-        qrDataUrl: created.subscription?.qrCodeUrl,
-      });
+      if (onOpenBill && created.bill) {
+        onOpenBill(created.bill);
+        setCurrentSlide(1);
+      } else {
+        setReceiptModal({
+          booking: created.booking,
+          subscription: created.subscription,
+          qrDataUrl: created.subscription?.qrCodeUrl,
+        });
+      }
 
       // Reset form inputs cleanly for the next registration
       setCustomerName('');

@@ -5,6 +5,7 @@ import { AppUser, Location, isAdminRole } from '../lib/types';
 import {
   LayoutDashboard,
   UserPlus,
+  Receipt,
   // [DISABLED FOR NOW: Plot Map & Field Audit]
   // Tv,
   Tag,
@@ -85,8 +86,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     menuGroups.push({
       // title: 'SUBSCRIPTIONS & AUDIT',
-      title: 'SUBSCRIPTIONS',
+      title: 'BILLING & SUBSCRIPTIONS',
       items: [
+        { id: 'bills', label: 'Bills & Accounting', icon: Receipt, highlight: true },
         { id: 'subscriptions', label: 'Name Plate Subscriptions', icon: Tag, badge: expiringCount },
         // [DISABLED FOR NOW: Field Audit hidden for future use]
         // { id: 'audit', label: 'Supervisor Field Audit', icon: ShieldCheck },

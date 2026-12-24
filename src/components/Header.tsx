@@ -9,6 +9,7 @@ import {
   Calendar,
   LayoutDashboard,
   UserPlus,
+  Receipt,
   // [DISABLED FOR NOW: Plot Map & Field Audit]
   // Tv,
   Tag,
@@ -74,6 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
     navItems = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'booking', label: 'New Booking', icon: UserPlus },
+      { id: 'bills', label: 'Bills & Accounting', icon: Receipt },
       // [DISABLED FOR NOW: Plot Map & Field Audit]
       // { id: 'cinema-plots', label: 'Plot Map', icon: Tv },
       { id: 'subscriptions', label: 'Subscriptions', icon: Tag, badge: expiringCount },

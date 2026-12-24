@@ -17,6 +17,7 @@ import {
   serializeService,
   serializeUser,
 } from '@/lib/server/serializers';
+import { serializeBill } from '@/lib/server/billing';
 
 export async function GET(request: NextRequest) {
   try {
@@ -45,13 +46,21 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
-    // OPERATOR only needs branch info, catalog, and occupied plot numbers for their branch
+    // OPERATOR only needs branch info, catalog, and recent branch bookings/bills
     if (user.role === 'OPERATOR') {
-      const branchBookingsRaw = await prisma.customerBooking.findMany({
-        where: { locationId: user.assignedLocationId! },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-      });
+      const [branchBookingsRaw, branchBillsRaw] = await Promise.all([
+        prisma.customerBooking.findMany({
+          where: { locationId: user.assignedLocationId! },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+        }),
+        prisma.bill.findMany({
+          where: { locationId: user.assignedLocationId! },
+          include: { lineItems: { orderBy: { sortOrder: 'asc' } } },
+          orderBy: { issuedAt: 'desc' },
+          take: 50,
+        }),
+      ]);
 
       return jsonNoStore({
         user,
@@ -59,6 +68,7 @@ export async function GET(request: NextRequest) {
         services: servicesRaw.filter((s) => s.active).map(serializeService),
         combos: combosRaw.filter((c) => c.active).map(serializeCombo),
         bookings: branchBookingsRaw.map(serializeBooking),
+        bills: branchBillsRaw.map(serializeBill),
         subscriptions: [],
         auditLogs: [],
         users: [],
@@ -77,12 +87,18 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // ADMIN and MANAGER get branch-scoped operational data & real DB stats
-    const [bookingsRaw, subscriptionsRaw, auditLogsRaw, stats, usersRaw] =
+    // SUPER_ADMIN, ADMIN and MANAGER get branch-scoped operational data & real DB stats
+    const [bookingsRaw, billsRaw, subscriptionsRaw, auditLogsRaw, stats, usersRaw] =
       await Promise.all([
         prisma.customerBooking.findMany({
           where: locWhere,
           orderBy: { createdAt: 'desc' },
+          take: 500,
+        }),
+        prisma.bill.findMany({
+          where: locWhere,
+          include: { lineItems: { orderBy: { sortOrder: 'asc' } } },
+          orderBy: { issuedAt: 'desc' },
           take: 500,
         }),
         prisma.namePlateSubscription.findMany({
@@ -107,6 +123,7 @@ export async function GET(request: NextRequest) {
       services: servicesRaw.map(serializeService),
       combos: combosRaw.map(serializeCombo),
       bookings: bookingsRaw.map(serializeBooking),
+      bills: billsRaw.map(serializeBill),
       subscriptions: subscriptionsRaw.map(serializeSubscription),
       auditLogs: auditLogsRaw.map(serializeAuditLog),
       users: usersRaw.map(serializeUser),

@@ -13,6 +13,7 @@ import {
   jsonNoStore,
   serializeSubscription,
 } from '@/lib/server/security';
+import { createBillInTransaction, serializeBill } from '@/lib/server/billing';
 
 export async function POST(
   request: NextRequest,
@@ -24,8 +25,11 @@ export async function POST(
     const user = await requireAuth(request, { roles: MANAGER_AND_ABOVE_ROLES });
     const { id } = await context.params;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const sub = await tx.namePlateSubscription.findUnique({ where: { id } });
+    const result = await prisma.$transaction(async (tx) => {
+      const sub = await tx.namePlateSubscription.findUnique({
+        where: { id },
+        include: { location: true, booking: true },
+      });
       if (!sub) {
         throw new HttpError(404, 'Subscription not found.', 'NOT_FOUND');
       }
@@ -44,6 +48,7 @@ export async function POST(
         orderBy: { createdAt: 'asc' },
       });
       const renewalAmount = namePlateSrv?.price ?? 5000;
+      const itemName = namePlateSrv?.name || '1-Year Pet Name Plate Subscription Renewal';
 
       const todayStr = getTodayIsoDate();
       // Extend from whichever is later: today or current expiry date
@@ -60,7 +65,7 @@ export async function POST(
         },
       });
 
-      await tx.subscriptionRenewal.create({
+      const renewal = await tx.subscriptionRenewal.create({
         data: {
           id: `RNW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
           subscriptionId: sub.id,
@@ -73,10 +78,55 @@ export async function POST(
         },
       });
 
-      return updatedSub;
+      // Automatically generate official sequential Bill cum Receipt for the renewal payment
+      const renewalBill = await createBillInTransaction(tx, {
+        sourceType: 'RENEWAL',
+        location: {
+          id: sub.location.id,
+          name: sub.location.name,
+          code: sub.location.code,
+          address: sub.location.address,
+          phone: sub.location.phone,
+        },
+        bookingId: sub.bookingId ?? null,
+        subscriptionId: sub.id,
+        renewalId: renewal.id,
+        customerName: sub.customerName,
+        customerPhone: sub.customerPhone,
+        whatsappNumber: sub.whatsappNumber,
+        customerAddress: sub.booking?.address || sub.location.address,
+        petName: sub.petName,
+        petType: sub.booking?.petType || 'Other',
+        petBreed: sub.booking?.petBreed ?? null,
+        serviceType: sub.booking?.serviceType ?? 'BURIAL',
+        tagSerial: sub.tagSerial,
+        qrCodeUrl: sub.qrCodeUrl ?? null,
+        lineItems: [
+          {
+            serviceId: namePlateSrv?.id ?? 'SRV-102',
+            itemName: `${itemName} (Valid till ${newExpiryDate})`,
+            itemCategory: 'NAME_PLATE',
+            quantity: 1,
+            unitPrice: renewalAmount,
+          },
+        ],
+        subtotal: renewalAmount,
+        discountAmount: 0,
+        totalAmount: renewalAmount,
+        paymentMethod: 'ONLINE_UPI',
+        billDate: todayStr,
+        issuedByUserId: user.uid,
+        issuedByStaff: user.displayName,
+        notes: `Annual Name Plate Renewal extended from ${sub.expiryDate} to ${newExpiryDate}`,
+      });
+
+      return { updatedSub, renewalBill };
     });
 
-    return jsonNoStore({ subscription: serializeSubscription(updated) });
+    return jsonNoStore({
+      subscription: serializeSubscription(result.updatedSub),
+      bill: serializeBill(result.renewalBill),
+    });
   } catch (err) {
     return handleApiError(err);
   }

@@ -1,10 +1,13 @@
 import type {
   AppUser,
   AuditLog,
+  BillRecord,
+  BillsAccountingResponse,
   ComboPackage,
   CustomerBooking,
   Location,
   NamePlateSubscription,
+  PublicBillRecord,
   RevenueStats,
   ServiceItem,
   ServiceType,
@@ -53,6 +56,7 @@ export interface BootstrapPayload {
   services: ServiceItem[];
   combos: ComboPackage[];
   bookings: CustomerBooking[];
+  bills: BillRecord[];
   subscriptions: NamePlateSubscription[];
   auditLogs: AuditLog[];
   users: AppUser[];
@@ -124,6 +128,7 @@ export const apiClient = {
     return requestJson<{
       booking: CustomerBooking;
       subscription?: NamePlateSubscription;
+      bill: BillRecord;
     }>('/api/bookings', {
       method: 'POST',
       body: JSON.stringify(input),
@@ -131,9 +136,68 @@ export const apiClient = {
   },
 
   renewSubscription(subId: string) {
-    return requestJson<{ subscription: NamePlateSubscription }>(
+    return requestJson<{ subscription: NamePlateSubscription; bill: BillRecord }>(
       `/api/subscriptions/${encodeURIComponent(subId)}/renew`,
       { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  getBills(filters?: {
+    startDate?: string;
+    endDate?: string;
+    locationId?: string;
+    serviceId?: string;
+    paymentMethod?: string;
+    status?: string;
+    q?: string;
+  }) {
+    const params = new URLSearchParams();
+    if (filters?.startDate) params.set('startDate', filters.startDate);
+    if (filters?.endDate) params.set('endDate', filters.endDate);
+    if (filters?.locationId && filters.locationId !== 'ALL') {
+      params.set('locationId', filters.locationId);
+    }
+    if (filters?.serviceId && filters.serviceId !== 'ALL') {
+      params.set('serviceId', filters.serviceId);
+    }
+    if (filters?.paymentMethod && filters.paymentMethod !== 'ALL') {
+      params.set('paymentMethod', filters.paymentMethod);
+    }
+    if (filters?.status && filters.status !== 'ALL') {
+      params.set('status', filters.status);
+    }
+    if (filters?.q?.trim()) params.set('q', filters.q.trim());
+
+    const qs = params.toString();
+    return requestJson<BillsAccountingResponse>(`/api/bills${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+    });
+  },
+
+  getBill(id: string) {
+    return requestJson<{ bill: BillRecord }>(`/api/bills/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    });
+  },
+
+  logBillWhatsapp(id: string) {
+    return requestJson<{ bill: BillRecord }>(
+      `/api/bills/${encodeURIComponent(id)}/whatsapp`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  cancelBill(id: string, reason: string) {
+    return requestJson<{ bill: BillRecord }>(
+      `/api/bills/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+  },
+
+  getPublicBill(token: string) {
+    return requestJson<{ bill: PublicBillRecord }>(
+      `/api/public/bills/${encodeURIComponent(token)}`,
+      { method: 'GET' }
     );
   },
 

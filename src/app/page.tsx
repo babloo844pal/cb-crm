@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AlertCircle, Loader2, X } from 'lucide-react';
 import {
+  BillRecord,
   CustomerBooking,
   NamePlateSubscription,
   // [DISABLED FOR NOW: Field Audit]
@@ -35,6 +36,8 @@ import { NamePlateSubscriptions } from '../components/NamePlateSubscriptions';
 import { ServicePackageAdmin } from '../components/ServicePackageAdmin';
 import { StaffManager } from '../components/StaffManager';
 import { BranchLocationAdmin } from '../components/BranchLocationAdmin';
+import { BillingRegister } from '../components/BillingRegister';
+import { BillFullScreenModal } from '../components/BillFullScreenModal';
 
 const EMPTY_STATS: RevenueStats = {
   todayCollection: 0,
@@ -62,6 +65,8 @@ export default function Home() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [combos, setCombos] = useState<ComboPackage[]>([]);
   const [bookings, setBookings] = useState<CustomerBooking[]>([]);
+  const [bills, setBills] = useState<BillRecord[]>([]);
+  const [activeBillModal, setActiveBillModal] = useState<BillRecord | null>(null);
   const [subscriptions, setSubscriptions] = useState<NamePlateSubscription[]>([]);
   // [DISABLED FOR NOW: Field Audit]
   // const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
@@ -91,6 +96,7 @@ export default function Home() {
       setServices(data.services);
       setCombos(data.combos);
       setBookings(data.bookings);
+      setBills(data.bills || []);
       setSubscriptions(data.subscriptions);
       // [DISABLED FOR NOW: Field Audit]
       // setAuditLogs(data.auditLogs);
@@ -154,6 +160,7 @@ export default function Home() {
         setServices(data.services);
         setCombos(data.combos);
         setBookings(data.bookings);
+        setBills(data.bills || []);
         setSubscriptions(data.subscriptions);
         // [DISABLED FOR NOW: Field Audit]
         // setAuditLogs(data.auditLogs);
@@ -185,6 +192,8 @@ export default function Home() {
       setCurrentUser(null);
       setLocations([]);
       setBookings([]);
+      setBills([]);
+      setActiveBillModal(null);
       setSubscriptions([]);
       // [DISABLED FOR NOW: Field Audit]
       // setAuditLogs([]);
@@ -263,10 +272,23 @@ export default function Home() {
 
   const handleRenewSubscription = async (subId: string) => {
     try {
-      await apiClient.renewSubscription(subId);
+      const res = await apiClient.renewSubscription(subId);
       await refreshCurrentScope();
+      if (res.bill) {
+        setActiveBillModal(res.bill);
+      }
     } catch (err) {
       showError(err, 'Failed to renew subscription.');
+    }
+  };
+
+  const handleLogBillWhatsapp = async (billId: string) => {
+    try {
+      const { bill } = await apiClient.logBillWhatsapp(billId);
+      setBills((prev) => prev.map((b) => (b.id === bill.id ? bill : b)));
+      setActiveBillModal((prev) => (prev && prev.id === bill.id ? bill : prev));
+    } catch {
+      // Non-blocking audit stamp
     }
   };
 
@@ -455,7 +477,12 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#1E293B] flex font-sans antialiased">
+    <>
+      <div
+        className={`min-h-screen bg-[#F8FAFC] text-[#1E293B] flex font-sans antialiased ${
+          activeBillModal ? 'no-print' : ''
+        }`}
+      >
       <Sidebar
         activeTab={effectiveTab}
         setActiveTab={handleTabChange}
@@ -515,12 +542,14 @@ export default function Home() {
               {effectiveTab === 'dashboard' && currentUser.role !== 'OPERATOR' && (
                 <Dashboard
                   bookings={filteredBookings}
+                  bills={bills}
                   subscriptions={filteredSubscriptions}
                   locations={locations}
                   stats={stats}
                   currentUser={currentUser}
                   setActiveTab={handleTabChange}
                   onNavigateSubscriptions={handleNavigateSubscriptions}
+                  onViewBill={(bill) => setActiveBillModal(bill)}
                   onSelectLocationFromDashboard={(locId) => {
                     if (isAdminRole(currentUser.role)) {
                       setSelectedLocationFilter(locId);
@@ -532,12 +561,24 @@ export default function Home() {
               {effectiveTab === 'booking' && locations.length > 0 && (
                 <CustomerBookingForm
                   onCreateBooking={handleCreateBooking}
+                  onOpenBill={(bill) => setActiveBillModal(bill)}
                   existingBookings={bookings}
                   setActiveTab={handleTabChange}
                   services={services.filter((s) => s.active !== false)}
                   combos={combos.filter((c) => c.active !== false)}
                   locations={locations}
                   currentUser={currentUser}
+                />
+              )}
+
+              {effectiveTab === 'bills' && currentUser.role !== 'OPERATOR' && (
+                <BillingRegister
+                  currentUser={currentUser}
+                  locations={locations}
+                  services={services}
+                  activeLocationId={activeLocationId}
+                  onViewBill={(bill) => setActiveBillModal(bill)}
+                  onBillsChanged={() => void refreshCurrentScope()}
                 />
               )}
 
@@ -609,9 +650,18 @@ export default function Home() {
         </main>
 
         <footer className="bg-white/90 backdrop-blur-md border-t border-[#E2E8F0] py-3.5 sm:py-4 text-center text-xs text-[#64748B] font-medium px-4">
-          Peaceful Paws CRM • Multi-Branch Pet Memorial & Grave Plot Allotment System
+          Peaceful Paws CRM • Multi-Branch Pet Memorial &amp; Name Plate Management System
         </footer>
       </div>
     </div>
+
+      {activeBillModal && (
+        <BillFullScreenModal
+          bill={activeBillModal}
+          onClose={() => setActiveBillModal(null)}
+          onLogWhatsapp={handleLogBillWhatsapp}
+        />
+      )}
+    </>
   );
 }

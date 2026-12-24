@@ -236,3 +236,9 @@ export const updateStaffSchema = z
       });
     }
   });
+
+export const cancelBillSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Please provide a cancellation reason').max(300),
+  })
+  .strict();

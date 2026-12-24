@@ -202,3 +202,52 @@ html.dark .text-rose-700 {
     scroll-behavior: auto !important;
   }
 }
+
+/* Official A4 Bill cum Receipt paper preservation & print rules */
+.bill-paper-sheet,
+html.dark .bill-paper-sheet {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.bill-paper-sheet .bill-surface-subtle,
+html.dark .bill-paper-sheet .bill-surface-subtle {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .bill-print-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .bill-paper-sheet {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+}

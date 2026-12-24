@@ -17,6 +17,11 @@ import {
 } from '@/lib/server/security';
 import { createBookingSchema } from '@/lib/server/validators';
 import { serializeBooking } from '@/lib/server/serializers';
+import {
+  createBillInTransaction,
+  serializeBill,
+  type CreateBillLineItemInput,
+} from '@/lib/server/billing';
 
 function makeId(prefix: string, bytes = 4): string {
   return `${prefix}-${crypto.randomBytes(bytes).toString('hex').toUpperCase()}`;
@@ -76,12 +81,16 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Authoritative Server-Side Pricing Calculation (prevents client price tampering!)
+      // Authoritative Server-Side Pricing & Line-Item Snapshot
       let totalAmount = 0;
+      let subtotal = 0;
+      let discountAmount = 0;
       let hasNamePlate = false;
       let resolvedServiceIds: string[] = [];
       let resolvedComboId: string | null = null;
+      let resolvedComboName: string | null = null;
       let namePlatePrice = 5000;
+      const billLineItems: CreateBillLineItemInput[] = [];
 
       const activeNamePlateService = await tx.serviceItem.findFirst({
         where: { category: 'NAME_PLATE', active: true },
@@ -108,12 +117,42 @@ export async function POST(request: NextRequest) {
             'COMBO_SERVICE_MISMATCH'
           );
         }
-        totalAmount = combo.comboPrice;
-        hasNamePlate = combo.includesNamePlate;
+
         resolvedComboId = combo.id;
+        resolvedComboName = combo.packageName;
         resolvedServiceIds = Array.isArray(combo.bundledServiceIds)
           ? combo.bundledServiceIds.map(String)
           : [];
+        hasNamePlate = combo.includesNamePlate;
+        totalAmount = combo.comboPrice;
+
+        const bundledServices = resolvedServiceIds.length
+          ? await tx.serviceItem.findMany({ where: { id: { in: resolvedServiceIds } } })
+          : [];
+
+        if (bundledServices.length > 0) {
+          for (const srv of bundledServices) {
+            billLineItems.push({
+              serviceId: srv.id,
+              itemName: srv.name,
+              itemCategory: srv.category,
+              quantity: 1,
+              unitPrice: srv.price,
+            });
+            subtotal += srv.price;
+          }
+          discountAmount = Math.max(0, subtotal - totalAmount);
+        } else {
+          subtotal = combo.totalOriginalPrice || combo.comboPrice;
+          discountAmount = Math.max(0, subtotal - totalAmount);
+          billLineItems.push({
+            serviceId: combo.id,
+            itemName: combo.packageName,
+            itemCategory: input.serviceType,
+            quantity: 1,
+            unitPrice: subtotal,
+          });
+        }
       } else {
         const uniqueIds = Array.from(new Set(input.selectedServiceIds || []));
         const dbServices = await tx.serviceItem.findMany({
@@ -130,15 +169,31 @@ export async function POST(request: NextRequest) {
 
         for (const srv of dbServices) {
           if (input.serviceType === 'BURIAL' && srv.category === 'CREMATION') {
-            throw new HttpError(400, 'Cremation service cannot be added to a burial booking.', 'SERVICE_MISMATCH');
+            throw new HttpError(
+              400,
+              'Cremation service cannot be added to a burial booking.',
+              'SERVICE_MISMATCH'
+            );
           }
           if (
             input.serviceType === 'CREMATION' &&
             (srv.category === 'BURIAL' || srv.category === 'MAINTENANCE')
           ) {
-            throw new HttpError(400, 'Burial/grave maintenance service cannot be added to a cremation booking.', 'SERVICE_MISMATCH');
+            throw new HttpError(
+              400,
+              'Burial/grave maintenance service cannot be added to a cremation booking.',
+              'SERVICE_MISMATCH'
+            );
           }
           totalAmount += srv.price;
+          subtotal += srv.price;
+          billLineItems.push({
+            serviceId: srv.id,
+            itemName: srv.name,
+            itemCategory: srv.category,
+            quantity: 1,
+            unitPrice: srv.price,
+          });
           if (srv.category === 'NAME_PLATE' || srv.id === 'SRV-102') {
             hasNamePlate = true;
             namePlatePrice = srv.price;
@@ -156,42 +211,10 @@ export async function POST(request: NextRequest) {
       if (input.serviceType === 'BURIAL') {
         plotSector = 'General Grounds';
         plotNumber = 'NO-PLOT';
-
-        // [DISABLED FOR NOW: Physical grave plot seat allotment & occupancy tracking]
-        /*
-        if (location.totalPlots > 0 && location.occupiedPlots >= location.totalPlots) {
-          throw new HttpError(
-            409,
-            `${location.name} has no available burial plots remaining.`,
-            'NO_PLOTS_AVAILABLE'
-          );
-        }
-
-        const cleanRow = (input.plotRow || 'A1').replace(/^Row\s+/i, '').trim().toUpperCase();
-        const paddedSeat = (input.plotSeat || '01').padStart(2, '0');
-        plotSector = input.plotSector || 'Sector A';
-        plotRow = `Row ${cleanRow}`;
-        plotNumber = `${cleanRow}-${paddedSeat}`;
-        burialPlotKey = `${location.id}::${plotSector}::${plotNumber}`;
-
-        // Update branch plot counters atomically
-        const nextOccupied = location.occupiedPlots + 1;
-        await tx.location.update({
-          where: { id: location.id },
-          data: {
-            occupiedPlots: nextOccupied,
-            availablePlots: Math.max(0, location.totalPlots - nextOccupied),
-          },
-        });
-        */
       }
 
       const todayStr = getTodayIsoDate();
       const bookingId = makeId('BKG', 4);
-      const receiptNo = `REC-${new Date().getUTCFullYear()}-${crypto
-        .randomBytes(3)
-        .toString('hex')
-        .toUpperCase()}`;
       const normalizedWhatsapp = (input.whatsappNumber || input.customerPhone).trim();
 
       const notes =
@@ -202,10 +225,72 @@ export async function POST(request: NextRequest) {
             }`
           : null);
 
+      let subId: string | undefined;
+      let tagSerial: string | undefined;
+      let qrCodeUrl: string | undefined;
+      let expiryDate: string | undefined;
+
+      if (hasNamePlate) {
+        subId = makeId('SUB', 4);
+        tagSerial = `NPT-${crypto.randomInt(10000, 99999)}`;
+        expiryDate = addYearsIsoDate(todayStr, 1);
+
+        const qrPayload = JSON.stringify({
+          tagSerial,
+          petName: input.petName,
+          customerName: input.customerName,
+          serviceType: input.serviceType,
+          plot:
+            input.serviceType === 'BURIAL' && plotNumber !== 'NO-PLOT'
+              ? plotNumber
+              : `Memorial Name Plate (${location.name})`,
+          expiryDate,
+          status: 'ACTIVE',
+          location: location.name,
+        });
+
+        qrCodeUrl = await QRCode.toDataURL(qrPayload, {
+          width: 200,
+          margin: 1,
+        });
+      }
+
+      // 1. Allocate Official Sequential Bill cum Receipt first so receiptNo === billNumber
+      const createdBill = await createBillInTransaction(tx, {
+        sourceType: 'BOOKING',
+        location: {
+          id: location.id,
+          name: location.name,
+          code: location.code,
+          address: location.address,
+          phone: location.phone,
+        },
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+        whatsappNumber: normalizedWhatsapp,
+        customerAddress: input.address,
+        petName: input.petName,
+        petType: input.petType,
+        petBreed: input.petBreed || null,
+        serviceType: input.serviceType,
+        tagSerial: tagSerial ?? null,
+        qrCodeUrl: qrCodeUrl ?? null,
+        comboPackageName: resolvedComboName,
+        lineItems: billLineItems,
+        subtotal,
+        discountAmount,
+        totalAmount,
+        paymentMethod: input.paymentMethod,
+        billDate: todayStr,
+        issuedByUserId: user.uid,
+        issuedByStaff: user.displayName,
+        notes,
+      });
+
       const createdBooking = await tx.customerBooking.create({
         data: {
           id: bookingId,
-          receiptNo,
+          receiptNo: createdBill.billNumber,
           locationId: location.id,
           locationName: location.name,
           serviceType: input.serviceType,
@@ -236,30 +321,7 @@ export async function POST(request: NextRequest) {
 
       let createdSubscription = null;
 
-      if (hasNamePlate) {
-        const subId = makeId('SUB', 4);
-        const tagSerial = `NPT-${crypto.randomInt(10000, 99999)}`;
-        const expiryDate = addYearsIsoDate(todayStr, 1);
-
-        const qrPayload = JSON.stringify({
-          tagSerial,
-          petName: input.petName,
-          customerName: input.customerName,
-          serviceType: input.serviceType,
-          plot:
-            input.serviceType === 'BURIAL' && plotNumber !== 'NO-PLOT'
-              ? plotNumber
-              : `Memorial Name Plate (${location.name})`,
-          expiryDate,
-          status: 'ACTIVE',
-          location: location.name,
-        });
-
-        const qrCodeUrl = await QRCode.toDataURL(qrPayload, {
-          width: 200,
-          margin: 1,
-        });
-
+      if (hasNamePlate && subId && tagSerial && expiryDate) {
         createdSubscription = await tx.namePlateSubscription.create({
           data: {
             id: subId,
@@ -267,7 +329,7 @@ export async function POST(request: NextRequest) {
             locationId: location.id,
             locationName: location.name,
             tagSerial,
-            qrCodeUrl,
+            qrCodeUrl: qrCodeUrl ?? null,
             petName: input.petName,
             customerName: input.customerName,
             customerPhone: input.customerPhone,
@@ -282,7 +344,19 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      return { createdBooking, createdSubscription };
+      // Link Bill back to booking & subscription IDs
+      const linkedBill = await tx.bill.update({
+        where: { id: createdBill.id },
+        data: {
+          bookingId: createdBooking.id,
+          subscriptionId: createdSubscription?.id ?? null,
+        },
+        include: {
+          lineItems: { orderBy: { sortOrder: 'asc' } },
+        },
+      });
+
+      return { createdBooking, createdSubscription, linkedBill };
     });
 
     return jsonNoStore(
@@ -291,6 +365,7 @@ export async function POST(request: NextRequest) {
         subscription: result.createdSubscription
           ? serializeSubscription(result.createdSubscription)
           : undefined,
+        bill: serializeBill(result.linkedBill),
       },
       201
     );
