@@ -412,6 +412,18 @@ export default function Home() {
     setUsers((prev) => [...prev, user]);
   };
 
+  const handleUpdateStaff = async (
+    uid: string,
+    input: {
+      displayName?: string;
+      role: 'ADMIN' | 'MANAGER' | 'OPERATOR';
+      assignedLocationId?: string | null;
+    }
+  ) => {
+    const { user } = await apiClient.updateStaff(uid, input);
+    setUsers((prev) => prev.map((u) => (u.uid === user.uid ? user : u)));
+  };
+
   const handleRemoveUser = async (uid: string) => {
     try {
       await apiClient.removeStaff(uid);
@@ -588,6 +600,7 @@ export default function Home() {
                   locations={locations}
                   currentUser={currentUser}
                   onInviteStaff={handleInviteStaff}
+                  onUpdateStaff={handleUpdateStaff}
                   onRemoveUser={handleRemoveUser}
                 />
               )}

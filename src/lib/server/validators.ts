@@ -212,3 +212,27 @@ export const inviteStaffSchema = z
       });
     }
   });
+
+export const updateStaffSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(160).optional(),
+    role: z.enum(['ADMIN', 'MANAGER', 'OPERATOR']),
+    assignedLocationId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .optional()
+      .or(z.literal(''))
+      .nullable(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if ((data.role === 'MANAGER' || data.role === 'OPERATOR') && !data.assignedLocationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Assigned cemetery branch is required for Manager and Operator roles',
+        path: ['assignedLocationId'],
+      });
+    }
+  });

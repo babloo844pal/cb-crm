@@ -276,6 +276,23 @@ export const apiClient = {
     });
   },
 
+  updateStaff(
+    uid: string,
+    input: {
+      displayName?: string;
+      role: 'ADMIN' | 'MANAGER' | 'OPERATOR';
+      assignedLocationId?: string | null;
+    }
+  ) {
+    return requestJson<{ user: AppUser }>(
+      `/api/staff/${encodeURIComponent(uid)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
   removeStaff(uid: string) {
     return requestJson<{ deleted: boolean; uid: string }>(
       `/api/staff/${encodeURIComponent(uid)}`,
