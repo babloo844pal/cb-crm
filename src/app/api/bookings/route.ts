@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { prisma } from '@/lib/server/prisma';
-import { requireAuth, resolveScopedLocationId } from '@/lib/server/auth';
+import { ALL_ROLES, requireAuth, resolveScopedLocationId } from '@/lib/server/auth';
+import { isAdminRole, type ServiceType } from '@/lib/types';
 import {
   HttpError,
   addYearsIsoDate,
@@ -16,7 +17,6 @@ import {
 } from '@/lib/server/security';
 import { createBookingSchema } from '@/lib/server/validators';
 import { serializeBooking } from '@/lib/server/serializers';
-import type { ServiceType } from '@/lib/types';
 
 function makeId(prefix: string, bytes = 4): string {
   return `${prefix}-${crypto.randomBytes(bytes).toString('hex').toUpperCase()}`;
@@ -46,13 +46,14 @@ export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
     enforceRateLimit(request, 'bookings:post', 60, 60_000);
-    const user = await requireAuth(request, { roles: ['ADMIN', 'MANAGER', 'OPERATOR'] });
+    const user = await requireAuth(request, { roles: ALL_ROLES });
 
     const input = await parseJsonBody(request, createBookingSchema);
 
     // Non-admins can ONLY create bookings for their assigned branch
-    const targetLocationId =
-      user.role === 'ADMIN' ? input.locationId : user.assignedLocationId!;
+    const targetLocationId = isAdminRole(user.role)
+      ? input.locationId
+      : user.assignedLocationId!;
 
     const result = await prisma.$transaction(async (tx) => {
       const location = await tx.location.findUnique({

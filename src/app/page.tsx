@@ -12,6 +12,7 @@ import {
   ServiceItem,
   ComboPackage,
   RevenueStats,
+  isAdminRole,
 } from '../lib/types';
 import {
   apiClient,
@@ -139,10 +140,9 @@ export default function Home() {
 
   useEffect(() => {
     if (!currentUid || !currentRole) return;
-    const effectiveFilter =
-      currentRole === 'ADMIN'
-        ? selectedLocationFilter
-        : currentAssignedLoc || 'ALL';
+    const effectiveFilter = isAdminRole(currentRole)
+      ? selectedLocationFilter
+      : currentAssignedLoc || 'ALL';
 
     let cancelled = false;
     (async () => {
@@ -227,10 +227,9 @@ export default function Home() {
       ? 'dashboard'
       : activeTab;
 
-  const activeLocationId =
-    currentUser.role === 'ADMIN'
-      ? selectedLocationFilter
-      : currentUser.assignedLocationId || locations[0]?.id || 'ALL';
+  const activeLocationId = isAdminRole(currentUser.role)
+    ? selectedLocationFilter
+    : currentUser.assignedLocationId || locations[0]?.id || 'ALL';
 
   // [DISABLED FOR NOW: Plot Map]
   // const activeLocation = locations.find((l) => l.id === activeLocationId);
@@ -396,11 +395,19 @@ export default function Home() {
   };
 
   const handleInviteStaff = async (newUser: AppUser) => {
+    const inviteRole: 'ADMIN' | 'MANAGER' | 'OPERATOR' =
+      newUser.role === 'ADMIN'
+        ? 'ADMIN'
+        : newUser.role === 'OPERATOR'
+        ? 'OPERATOR'
+        : 'MANAGER';
     const { user } = await apiClient.inviteStaff({
       email: newUser.email,
       displayName: newUser.displayName,
-      role: newUser.role === 'OPERATOR' ? 'OPERATOR' : 'MANAGER',
-      assignedLocationId: newUser.assignedLocationId || locations[0]?.id || '',
+      role: inviteRole,
+      ...(inviteRole === 'ADMIN'
+        ? {}
+        : { assignedLocationId: newUser.assignedLocationId || locations[0]?.id || '' }),
     });
     setUsers((prev) => [...prev, user]);
   };
@@ -503,7 +510,7 @@ export default function Home() {
                   setActiveTab={handleTabChange}
                   onNavigateSubscriptions={handleNavigateSubscriptions}
                   onSelectLocationFromDashboard={(locId) => {
-                    if (currentUser.role === 'ADMIN') {
+                    if (isAdminRole(currentUser.role)) {
                       setSelectedLocationFilter(locId);
                     }
                   }}
@@ -556,7 +563,7 @@ export default function Home() {
               )}
               */}
 
-              {effectiveTab === 'branches' && currentUser.role === 'ADMIN' && (
+              {effectiveTab === 'branches' && isAdminRole(currentUser.role) && (
                 <BranchLocationAdmin
                   locations={locations}
                   onAddLocation={handleAddLocation}
@@ -564,7 +571,7 @@ export default function Home() {
                 />
               )}
 
-              {effectiveTab === 'packages' && currentUser.role === 'ADMIN' && (
+              {effectiveTab === 'packages' && isAdminRole(currentUser.role) && (
                 <ServicePackageAdmin
                   services={services}
                   combos={combos}
@@ -575,10 +582,11 @@ export default function Home() {
                 />
               )}
 
-              {effectiveTab === 'staff' && currentUser.role === 'ADMIN' && (
+              {effectiveTab === 'staff' && isAdminRole(currentUser.role) && (
                 <StaffManager
                   users={users}
                   locations={locations}
+                  currentUser={currentUser}
                   onInviteStaff={handleInviteStaff}
                   onRemoveUser={handleRemoveUser}
                 />

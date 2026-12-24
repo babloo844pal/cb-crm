@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@/lib/server/prisma';
-import { requireAuth } from '@/lib/server/auth';
+import { ADMIN_ROLES, requireAuth } from '@/lib/server/auth';
+import { isAdminRole } from '@/lib/types';
 import {
   assertSameOrigin,
   enforceRateLimit,
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
     const user = await requireAuth(request);
 
     const services = await prisma.serviceItem.findMany({
-      where: user.role === 'ADMIN' ? {} : { active: true },
+      where: isAdminRole(user.role) ? {} : { active: true },
       orderBy: { createdAt: 'asc' },
     });
 
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
     enforceRateLimit(request, 'services:post', 30, 60_000);
-    await requireAuth(request, { roles: ['ADMIN'] });
+    await requireAuth(request, { roles: ADMIN_ROLES });
 
     const input = await parseJsonBody(request, createServiceSchema);
 

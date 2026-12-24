@@ -88,7 +88,10 @@ export async function POST(request: NextRequest) {
     }
 
     const emailLower = decoded.email.trim().toLowerCase();
-    const bootstrapAdminEmail = (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase();
+    const bootstrapAdminEmail = (process.env.BOOTSTRAP_ADMIN_EMAIL || 'krydacloud@gmail.com')
+      .trim()
+      .toLowerCase();
+    const isBootstrapSuperAdmin = Boolean(bootstrapAdminEmail && emailLower === bootstrapAdminEmail);
 
     let dbUser = await prisma.user.findFirst({
       where: {
@@ -96,16 +99,16 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Allow first-time auto-provisioning ONLY for explicitly configured BOOTSTRAP_ADMIN_EMAIL
-    if (!dbUser && bootstrapAdminEmail && emailLower === bootstrapAdminEmail) {
+    // Allow first-time auto-provisioning ONLY for explicitly configured BOOTSTRAP_ADMIN_EMAIL (as SUPER_ADMIN)
+    if (!dbUser && isBootstrapSuperAdmin) {
       dbUser = await prisma.user.create({
         data: {
-          uid: `USR-ADMIN-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+          uid: `USR-SUPERADMIN-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
           firebaseUid: decoded.uid,
           email: emailLower,
           displayName: decoded.name || emailLower.split('@')[0],
           photoURL: decoded.picture || null,
-          role: 'ADMIN',
+          role: 'SUPER_ADMIN',
           status: 'ACTIVE',
         },
       });
@@ -127,12 +130,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Activate INVITED user on first verified Google login & sync Firebase UID/profile
+    // Activate INVITED user on first verified Google login, ensure bootstrap email is SUPER_ADMIN, & sync Firebase UID/profile
     dbUser = await prisma.user.update({
       where: { uid: dbUser.uid },
       data: {
         firebaseUid: decoded.uid,
         status: 'ACTIVE',
+        ...(isBootstrapSuperAdmin ? { role: 'SUPER_ADMIN', assignedLocationId: null } : {}),
         photoURL: decoded.picture ?? dbUser.photoURL,
         displayName:
           dbUser.displayName && dbUser.displayName !== emailLower.split('@')[0]

@@ -1,6 +1,10 @@
 export type SubscriptionStatus = 'ACTIVE' | 'EXPIRED' | 'EXPIRING_SOON' | 'ALLOTTED_TODAY' | 'RENEWED_TODAY' | 'UNAUTHORIZED' | 'PENDING_RENEWAL';
-export type UserRole = 'ADMIN' | 'MANAGER' | 'OPERATOR';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'OPERATOR';
 export type ServiceType = 'BURIAL' | 'CREMATION';
+
+export function isAdminRole(role?: UserRole | null): boolean {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN';
+}
 
 export interface Location {
   id: string;

@@ -175,21 +175,27 @@ async function main() {
     });
   }
 
-  // 4. Seed Bootstrap Admin User (from BOOTSTRAP_ADMIN_EMAIL env var if set)
-  const adminEmail = (process.env.BOOTSTRAP_ADMIN_EMAIL || 'admin@cb-crm.com').trim().toLowerCase();
+  // 4. Seed Bootstrap Super Admin User (from BOOTSTRAP_ADMIN_EMAIL env var)
+  const adminEmail = (process.env.BOOTSTRAP_ADMIN_EMAIL || 'krydacloud@gmail.com')
+    .trim()
+    .toLowerCase();
   await prisma.user.upsert({
     where: { email: adminEmail },
-    update: {},
+    update: {
+      role: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+      assignedLocationId: null,
+    },
     create: {
-      uid: 'USR-ADMIN-01',
+      uid: 'USR-SUPERADMIN-01',
       email: adminEmail,
-      displayName: 'System Administrator',
-      role: 'ADMIN',
+      displayName: 'Super Administrator',
+      role: 'SUPER_ADMIN',
       status: 'ACTIVE',
     },
   });
 
-  console.log(`Seed complete. Bootstrap Admin email: ${adminEmail}`);
+  console.log(`Seed complete. Bootstrap Super Admin email: ${adminEmail}`);
 }
 
 main()

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useSyncExternalStore } from 'react';
-import { AppUser, Location } from '../lib/types';
+import { AppUser, Location, isAdminRole } from '../lib/types';
 import { AuthModal } from './AuthModal';
 import { ThemeToggle } from './ThemeToggle';
 import {
@@ -58,7 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
       }),
     () => 'Today'
   );
-  const isAdmin = currentUser.role === 'ADMIN';
+  const isAdmin = isAdminRole(currentUser.role);
   const isOperator = currentUser.role === 'OPERATOR';
 
   let navItems: {

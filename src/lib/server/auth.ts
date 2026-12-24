@@ -3,7 +3,11 @@ import type { NextRequest } from 'next/server';
 import { prisma } from './prisma';
 import { getFirebaseAdminAuth } from './firebaseAdmin';
 import { HttpError } from './security';
-import type { AppUser, UserRole } from '../types';
+import { isAdminRole, type AppUser, type UserRole } from '../types';
+
+export const ADMIN_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN'];
+export const MANAGER_AND_ABOVE_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN', 'MANAGER'];
+export const ALL_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'];
 
 export const SESSION_COOKIE_NAME = '__session';
 
@@ -124,8 +128,8 @@ export async function requireAuth(
     );
   }
 
-  // Non-admins MUST have an assigned branch location
-  if (user.role !== 'ADMIN' && !user.assignedLocationId) {
+  // Non-admins (Manager / Operator) MUST have an assigned branch location
+  if (!isAdminRole(user.role) && !user.assignedLocationId) {
     throw new HttpError(
       403,
       'Your account is not assigned to a cemetery branch. Contact an administrator.',
@@ -138,14 +142,14 @@ export async function requireAuth(
 
 /**
  * Enforces strict multi-branch isolation on the server.
- * - ADMIN: can view 'ALL' or any valid branch ID.
+ * - SUPER_ADMIN / ADMIN: can view 'ALL' or any valid branch ID.
  * - MANAGER / OPERATOR: ALWAYS forced to their assignedLocationId regardless of request input.
  */
 export function resolveScopedLocationId(
   user: SessionUser,
   requestedLocationId?: string | null
 ): string | 'ALL' {
-  if (user.role !== 'ADMIN') {
+  if (!isAdminRole(user.role)) {
     if (!user.assignedLocationId) {
       throw new HttpError(403, 'Account has no assigned branch.', 'NO_BRANCH_ASSIGNED');
     }

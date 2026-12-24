@@ -199,7 +199,16 @@ export const inviteStaffSchema = z
   .object({
     email: z.string().trim().toLowerCase().email().max(255),
     displayName: z.string().trim().min(1).max(160).optional(),
-    role: z.enum(['MANAGER', 'OPERATOR']),
-    assignedLocationId: z.string().trim().min(1).max(64),
+    role: z.enum(['ADMIN', 'MANAGER', 'OPERATOR']),
+    assignedLocationId: z.string().trim().min(1).max(64).optional().or(z.literal('')),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if ((data.role === 'MANAGER' || data.role === 'OPERATOR') && !data.assignedLocationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Assigned cemetery branch is required for Manager and Operator roles',
+        path: ['assignedLocationId'],
+      });
+    }
+  });

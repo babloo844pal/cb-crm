@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AppUser, Location } from '../lib/types';
+import { AppUser, Location, isAdminRole } from '../lib/types';
 import { ShieldCheck, X, ChevronDown, LogOut, Loader2 } from 'lucide-react';
 
 interface AuthModalProps {
@@ -58,18 +58,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <span className="truncate max-w-[110px]">{currentUser.displayName.split(' ')[0]}</span>
             <span
               className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono font-bold ${
-                currentUser.role === 'ADMIN'
+                currentUser.role === 'SUPER_ADMIN'
+                  ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                  : currentUser.role === 'ADMIN'
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                   : currentUser.role === 'MANAGER'
                   ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200'
                   : 'bg-amber-50 text-amber-800 border border-amber-200'
               }`}
             >
-              {currentUser.role}
+              {currentUser.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : currentUser.role}
             </span>
           </div>
           <span className="text-[11px] text-[#64748B] block leading-tight">
-            {currentUser.role === 'ADMIN'
+            {currentUser.role === 'SUPER_ADMIN'
+              ? 'Super Admin'
+              : currentUser.role === 'ADMIN'
               ? 'Global Admin'
               : currentUser.role === 'MANAGER'
               ? `${userLocation?.name?.split(' ')[0] || 'Branch'} Manager`
@@ -115,17 +119,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="pt-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                 <span
                   className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                    currentUser.role === 'ADMIN'
+                    currentUser.role === 'SUPER_ADMIN'
+                      ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                      : currentUser.role === 'ADMIN'
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : currentUser.role === 'MANAGER'
                       ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200'
                       : 'bg-amber-50 text-amber-800 border border-amber-200'
                   }`}
                 >
-                  {currentUser.role}
+                  {currentUser.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : currentUser.role}
                 </span>
                 <span className="text-[#475569]">
-                  {currentUser.role === 'ADMIN'
+                  {isAdminRole(currentUser.role)
                     ? 'All Locations Access'
                     : currentUser.role === 'MANAGER'
                     ? `${userLocation?.name || 'Assigned Branch'} (Branch Ops)`

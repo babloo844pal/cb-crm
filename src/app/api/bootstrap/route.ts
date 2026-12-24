@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/server/prisma';
 import { requireAuth, resolveScopedLocationId } from '@/lib/server/auth';
+import { isAdminRole } from '@/lib/types';
 import {
   enforceRateLimit,
   handleApiError,
@@ -26,9 +27,10 @@ export async function GET(request: NextRequest) {
     const scopedLocId = resolveScopedLocationId(user, requestedLoc);
     const locWhere = scopedLocId === 'ALL' ? {} : { locationId: scopedLocId };
 
-    // Locations visible to user (Admin sees all; Manager/Operator see only their assigned branch)
-    const locationWhere =
-      user.role === 'ADMIN' ? {} : { id: user.assignedLocationId! };
+    // Locations visible to user (Super Admin / Admin see all; Manager / Operator see only their assigned branch)
+    const locationWhere = isAdminRole(user.role)
+      ? {}
+      : { id: user.assignedLocationId! };
 
     const [locationsRaw, servicesRaw, combosRaw] = await Promise.all([
       prisma.location.findMany({
@@ -94,7 +96,7 @@ export async function GET(request: NextRequest) {
           take: 200,
         }),
         computeRevenueStats(scopedLocId),
-        user.role === 'ADMIN'
+        isAdminRole(user.role)
           ? prisma.user.findMany({ orderBy: { createdAt: 'asc' } })
           : Promise.resolve([]),
       ]);

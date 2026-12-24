@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/server/prisma';
-import { requireAuth } from '@/lib/server/auth';
+import { ADMIN_ROLES, requireAuth } from '@/lib/server/auth';
 import {
   HttpError,
   assertSameOrigin,
@@ -17,7 +17,7 @@ export async function DELETE(
   try {
     assertSameOrigin(request);
     enforceRateLimit(request, 'staff:delete', 30, 60_000);
-    const admin = await requireAuth(request, { roles: ['ADMIN'] });
+    const admin = await requireAuth(request, { roles: ADMIN_ROLES });
 
     const { uid } = await context.params;
 
@@ -30,9 +30,18 @@ export async function DELETE(
       throw new HttpError(404, 'Staff member not found.', 'NOT_FOUND');
     }
 
+    // Super Admin is immutable and protected from removal by any role
+    if (target.role === 'SUPER_ADMIN') {
+      throw new HttpError(
+        403,
+        'Super Administrator accounts are protected and cannot be removed.',
+        'SUPER_ADMIN_PROTECTED'
+      );
+    }
+
     if (target.role === 'ADMIN') {
       const activeAdmins = await prisma.user.count({
-        where: { role: 'ADMIN', status: 'ACTIVE' },
+        where: { role: { in: ['SUPER_ADMIN', 'ADMIN'] }, status: 'ACTIVE' },
       });
       if (activeAdmins <= 1) {
         throw new HttpError(

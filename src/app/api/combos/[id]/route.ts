@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/server/prisma';
-import { requireAuth } from '@/lib/server/auth';
+import { ADMIN_ROLES, requireAuth } from '@/lib/server/auth';
 import {
   HttpError,
   assertSameOrigin,
@@ -19,7 +19,7 @@ export async function PATCH(
   try {
     assertSameOrigin(request);
     enforceRateLimit(request, 'combos:patch', 30, 60_000);
-    await requireAuth(request, { roles: ['ADMIN'] });
+    await requireAuth(request, { roles: ADMIN_ROLES });
 
     const { id } = await context.params;
     const input = await parseJsonBody(request, updateComboSchema);

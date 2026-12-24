@@ -267,8 +267,8 @@ export const apiClient = {
   inviteStaff(input: {
     email: string;
     displayName?: string;
-    role: 'MANAGER' | 'OPERATOR';
-    assignedLocationId: string;
+    role: 'ADMIN' | 'MANAGER' | 'OPERATOR';
+    assignedLocationId?: string;
   }) {
     return requestJson<{ user: AppUser }>('/api/staff', {
       method: 'POST',

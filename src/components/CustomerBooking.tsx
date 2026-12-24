@@ -9,6 +9,7 @@ import {
   AppUser,
   NamePlateSubscription,
   ServiceType,
+  isAdminRole,
 } from '../lib/types';
 import {
   UserPlus,
@@ -384,7 +385,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
             <span className="text-[10px] text-[#64748B] block uppercase font-bold tracking-wider">
               Branch Facility
             </span>
-            {currentUser.role === 'ADMIN' ? (
+            {isAdminRole(currentUser.role) ? (
               <select
                 aria-label="Select Branch Facility"
                 value={selectedLocationId}

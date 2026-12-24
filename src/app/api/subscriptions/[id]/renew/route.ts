@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@/lib/server/prisma';
-import { requireAuth } from '@/lib/server/auth';
+import { MANAGER_AND_ABOVE_ROLES, requireAuth } from '@/lib/server/auth';
+import { isAdminRole } from '@/lib/types';
 import {
   HttpError,
   addYearsIsoDate,
@@ -20,7 +21,7 @@ export async function POST(
   try {
     assertSameOrigin(request);
     enforceRateLimit(request, 'subscriptions:renew', 30, 60_000);
-    const user = await requireAuth(request, { roles: ['ADMIN', 'MANAGER'] });
+    const user = await requireAuth(request, { roles: MANAGER_AND_ABOVE_ROLES });
     const { id } = await context.params;
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -29,7 +30,7 @@ export async function POST(
         throw new HttpError(404, 'Subscription not found.', 'NOT_FOUND');
       }
 
-      if (user.role !== 'ADMIN' && sub.locationId !== user.assignedLocationId) {
+      if (!isAdminRole(user.role) && sub.locationId !== user.assignedLocationId) {
         throw new HttpError(
           403,
           'You cannot renew subscriptions outside your assigned branch.',
