@@ -9,9 +9,10 @@ import {
   Calendar,
   LayoutDashboard,
   UserPlus,
-  Tv,
+  // [DISABLED FOR NOW: Plot Map & Field Audit]
+  // Tv,
   Tag,
-  ShieldCheck,
+  // ShieldCheck,
   Package,
   Users,
   Building2,
@@ -73,9 +74,10 @@ export const Header: React.FC<HeaderProps> = ({
     navItems = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'booking', label: 'New Booking', icon: UserPlus },
-      { id: 'cinema-plots', label: 'Plot Map', icon: Tv },
+      // [DISABLED FOR NOW: Plot Map & Field Audit]
+      // { id: 'cinema-plots', label: 'Plot Map', icon: Tv },
       { id: 'subscriptions', label: 'Subscriptions', icon: Tag, badge: expiringCount },
-      { id: 'audit', label: 'Field Audit', icon: ShieldCheck },
+      // { id: 'audit', label: 'Field Audit', icon: ShieldCheck },
     ];
 
     if (isAdmin) {
@@ -122,8 +124,8 @@ export const Header: React.FC<HeaderProps> = ({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search customer, pet, plot, tag..."
-            aria-label="Search customer, pet, plot, or tag"
+            placeholder="Search customer, pet, tag..."
+            aria-label="Search customer, pet, or tag"
             className="w-full min-h-[40px] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl pl-9 pr-8 py-2 text-xs font-medium text-[#1E293B] placeholder-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white transition-all duration-200"
           />
           {searchTerm && (

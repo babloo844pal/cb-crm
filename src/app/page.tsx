@@ -5,7 +5,8 @@ import { AlertCircle, Loader2, X } from 'lucide-react';
 import {
   CustomerBooking,
   NamePlateSubscription,
-  AuditLog,
+  // [DISABLED FOR NOW: Field Audit]
+  // AuditLog,
   Location,
   AppUser,
   ServiceItem,
@@ -15,7 +16,8 @@ import {
 import {
   apiClient,
   ApiError,
-  type AuditVerificationResult,
+  // [DISABLED FOR NOW: Field Audit]
+  // type AuditVerificationResult,
   type CreateBookingInput,
 } from '../lib/apiClient';
 import { logoutFirebase } from '../lib/firebase';
@@ -25,9 +27,10 @@ import { Sidebar } from '../components/Sidebar';
 import { Header } from '../components/Header';
 import { Dashboard, SubscriptionFilterPeriod } from '../components/Dashboard';
 import { CustomerBookingForm } from '../components/CustomerBooking';
-import { CinemaPlotView } from '../components/CinemaPlotView';
+// [DISABLED FOR NOW: Plot Map & Field Audit kept intact for future use]
+// import { CinemaPlotView } from '../components/CinemaPlotView';
 import { NamePlateSubscriptions } from '../components/NamePlateSubscriptions';
-import { AuditScanner } from '../components/AuditScanner';
+// import { AuditScanner } from '../components/AuditScanner';
 import { ServicePackageAdmin } from '../components/ServicePackageAdmin';
 import { StaffManager } from '../components/StaffManager';
 import { BranchLocationAdmin } from '../components/BranchLocationAdmin';
@@ -59,7 +62,8 @@ export default function Home() {
   const [combos, setCombos] = useState<ComboPackage[]>([]);
   const [bookings, setBookings] = useState<CustomerBooking[]>([]);
   const [subscriptions, setSubscriptions] = useState<NamePlateSubscription[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  // [DISABLED FOR NOW: Field Audit]
+  // const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [stats, setStats] = useState<RevenueStats>(EMPTY_STATS);
 
   // UI Navigation & Filters
@@ -87,7 +91,8 @@ export default function Home() {
       setCombos(data.combos);
       setBookings(data.bookings);
       setSubscriptions(data.subscriptions);
-      setAuditLogs(data.auditLogs);
+      // [DISABLED FOR NOW: Field Audit]
+      // setAuditLogs(data.auditLogs);
       setUsers(data.users);
       setStats(data.stats);
       setApiError(null);
@@ -150,7 +155,8 @@ export default function Home() {
         setCombos(data.combos);
         setBookings(data.bookings);
         setSubscriptions(data.subscriptions);
-        setAuditLogs(data.auditLogs);
+        // [DISABLED FOR NOW: Field Audit]
+        // setAuditLogs(data.auditLogs);
         setUsers(data.users);
         setStats(data.stats);
         setApiError(null);
@@ -180,7 +186,8 @@ export default function Home() {
       setLocations([]);
       setBookings([]);
       setSubscriptions([]);
-      setAuditLogs([]);
+      // [DISABLED FOR NOW: Field Audit]
+      // setAuditLogs([]);
       setUsers([]);
       setStats(EMPTY_STATS);
       setSelectedLocationFilter('ALL');
@@ -213,6 +220,8 @@ export default function Home() {
   const effectiveTab =
     currentUser.role === 'OPERATOR'
       ? 'booking'
+      : activeTab === 'cinema-plots' || activeTab === 'audit'
+      ? 'dashboard'
       : currentUser.role === 'MANAGER' &&
         (activeTab === 'packages' || activeTab === 'staff' || activeTab === 'branches')
       ? 'dashboard'
@@ -223,7 +232,8 @@ export default function Home() {
       ? selectedLocationFilter
       : currentUser.assignedLocationId || locations[0]?.id || 'ALL';
 
-  const activeLocation = locations.find((l) => l.id === activeLocationId);
+  // [DISABLED FOR NOW: Plot Map]
+  // const activeLocation = locations.find((l) => l.id === activeLocationId);
   const q = searchTerm.toLowerCase().trim();
 
   const filteredBookings = bookings.filter((b) => {
@@ -269,6 +279,8 @@ export default function Home() {
     }
   };
 
+  // [DISABLED FOR NOW: Field Audit handler kept for future use]
+  /*
   const handleVerifyAuditTag = async (input: {
     tagSerial: string;
     plotSector: string;
@@ -279,6 +291,7 @@ export default function Home() {
     setAuditLogs((prev) => [res.auditLog, ...prev]);
     return res;
   };
+  */
 
   const handleAddLocation = async (newLoc: Location) => {
     try {
@@ -407,6 +420,8 @@ export default function Home() {
   };
 
   const handleTabChange = (tab: string) => {
+    // [DISABLED FOR NOW: Plot Map & Field Audit tabs]
+    if (tab === 'cinema-plots' || tab === 'audit') return;
     if (currentUser.role === 'OPERATOR' && tab !== 'booking') return;
     if (
       currentUser.role === 'MANAGER' &&
@@ -507,6 +522,7 @@ export default function Home() {
                 />
               )}
 
+              {/* [DISABLED FOR NOW: Plot Map hidden until physical plot structure exists]
               {effectiveTab === 'cinema-plots' && currentUser.role !== 'OPERATOR' && (
                 <CinemaPlotView
                   bookings={filteredBookings}
@@ -515,6 +531,7 @@ export default function Home() {
                   locationName={activeLocation?.name || 'All Branches'}
                 />
               )}
+              */}
 
               {effectiveTab === 'subscriptions' && currentUser.role !== 'OPERATOR' && (
                 <NamePlateSubscriptions
@@ -527,6 +544,7 @@ export default function Home() {
                 />
               )}
 
+              {/* [DISABLED FOR NOW: Supervisor Field Audit hidden for future use]
               {effectiveTab === 'audit' && currentUser.role !== 'OPERATOR' && (
                 <AuditScanner
                   subscriptions={filteredSubscriptions}
@@ -536,6 +554,7 @@ export default function Home() {
                   setActiveTab={handleTabChange}
                 />
               )}
+              */}
 
               {effectiveTab === 'branches' && currentUser.role === 'ADMIN' && (
                 <BranchLocationAdmin

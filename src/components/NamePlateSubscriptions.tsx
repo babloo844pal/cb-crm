@@ -50,7 +50,9 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
   const handleSendWhatsappReminder = (sub: NamePlateSubscription) => {
     setSentWhatsappId(sub.id);
     const digitsOnly = sub.whatsappNumber.replace(/[^0-9]/g, '');
-    const msg = `Dear ${sub.customerName}, your Name Plate Subscription for ${sub.petName} (Plot ${sub.plotNumber}, Tag ${sub.tagSerial}) expires on ${sub.expiryDate}. Please contact Peaceful Paws Memorial to complete your annual ₹5,000 renewal.`;
+    // [DISABLED FOR NOW: Physical Plot Number omitted from reminder while Plot Map is disabled]
+    // const msg = `Dear ${sub.customerName}, your Name Plate Subscription for ${sub.petName} (Plot ${sub.plotNumber}, Tag ${sub.tagSerial}) expires on ${sub.expiryDate}. Please contact Peaceful Paws Memorial to complete your annual ₹5,000 renewal.`;
+    const msg = `Dear ${sub.customerName}, your Name Plate Subscription for ${sub.petName} (Tag ${sub.tagSerial}) expires on ${sub.expiryDate}. Please contact Peaceful Paws Memorial to complete your annual ₹5,000 renewal.`;
     const url = `https://wa.me/${digitsOnly}?text=${encodeURIComponent(msg)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
     if (onLogReminder) {
@@ -156,7 +158,10 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
               <tr>
                 <th className="p-4">Serial Tag & Pet</th>
                 <th className="p-4">Customer & WhatsApp</th>
+                <th className="p-4">Branch Location</th>
+                {/* [DISABLED FOR NOW: Plot Location column]
                 <th className="p-4">Plot Location</th>
+                */}
                 <th className="p-4">Expiry Date</th>
                 <th className="p-4">Status</th>
                 <th className="p-4 text-right">Actions</th>
@@ -196,9 +201,14 @@ export const NamePlateSubscriptions: React.FC<NamePlateSubscriptionsProps> = ({
                       </div>
                     </td>
 
+                    <td className="p-4 font-semibold text-[#475569]">
+                      {sub.locationName || 'Memorial Branch'}
+                    </td>
+                    {/* [DISABLED FOR NOW: Plot Sector & Number cell]
                     <td className="p-4 font-bold text-[#475569] font-mono">
                       {sub.plotSector} • {sub.plotNumber}
                     </td>
+                    */}
 
                     <td className="p-4 font-mono font-bold text-amber-800">
                       {sub.expiryDate}

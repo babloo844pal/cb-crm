@@ -190,7 +190,8 @@ export const StaffManager: React.FC<StaffManagerProps> = ({
                     className="w-full min-h-[44px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-2 text-[#1E293B] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white cursor-pointer"
                   >
                     <option value="MANAGER">
-                      MANAGER (Branch Dashboard, Booking, Plot Map, Subscriptions, Field Audit)
+                      {/* [DISABLED FOR NOW: Plot Map & Field Audit] MANAGER (Branch Dashboard, Booking, Plot Map, Subscriptions, Field Audit) */}
+                      MANAGER (Branch Dashboard, Booking, Name Plate Subscriptions)
                     </option>
                     <option value="OPERATOR">
                       OPERATOR (New Customer Booking Functionality Only)

@@ -7,11 +7,12 @@ import {
   Plus,
   MapPin,
   Phone,
-  Layers,
+  // [DISABLED FOR NOW: Physical Plot Metrics]
+  // Layers,
   Edit3,
   X,
   CheckCircle2,
-  TrendingUp,
+  // TrendingUp,
   Flame,
 } from 'lucide-react';
 
@@ -34,7 +35,8 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
   const [code, setCode] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
-  const [totalPlots, setTotalPlots] = useState<number>(50);
+  // [DISABLED FOR NOW: Physical plot capacity fields]
+  // const [totalPlots, setTotalPlots] = useState<number>(50);
   const [supportedServices, setSupportedServices] = useState<ServiceType[]>(['BURIAL', 'CREMATION']);
 
   // Form states for Edit Location
@@ -42,8 +44,8 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
   const [editCode, setEditCode] = useState('');
   const [editAddress, setEditAddress] = useState('');
   const [editPhone, setEditPhone] = useState('');
-  const [editTotalPlots, setEditTotalPlots] = useState<number>(50);
-  const [editOccupiedPlots, setEditOccupiedPlots] = useState<number>(0);
+  // const [editTotalPlots, setEditTotalPlots] = useState<number>(50);
+  // const [editOccupiedPlots, setEditOccupiedPlots] = useState<number>(0);
   const [editSupportedServices, setEditSupportedServices] = useState<ServiceType[]>(['BURIAL', 'CREMATION']);
 
   const handleOpenAdd = () => {
@@ -51,7 +53,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
     setCode(`LOC-${locations.length + 1}`);
     setAddress('');
     setPhone('+91 ');
-    setTotalPlots(50);
+    // setTotalPlots(50);
     setSupportedServices(['BURIAL', 'CREMATION']);
     setShowAddModal(true);
   };
@@ -59,17 +61,17 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const newId = `LOC-${Date.now().toString().slice(-4)}`;
-    const hasBurial = supportedServices.includes('BURIAL');
-    const finalPlots = hasBurial ? (Number(totalPlots) || 50) : 0;
+    // const hasBurial = supportedServices.includes('BURIAL');
+    // const finalPlots = hasBurial ? (Number(totalPlots) || 50) : 0;
     const newLocation: Location = {
       id: newId,
       name,
       code: code.toUpperCase(),
       address,
       phone,
-      totalPlots: finalPlots,
+      totalPlots: 0,
       occupiedPlots: 0,
-      availablePlots: finalPlots,
+      availablePlots: 0,
       supportedServices: supportedServices.length > 0 ? supportedServices : ['BURIAL'],
     };
     onAddLocation(newLocation);
@@ -82,36 +84,37 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
     setEditCode(loc.code);
     setEditAddress(loc.address);
     setEditPhone(loc.phone);
-    setEditTotalPlots(loc.totalPlots);
-    setEditOccupiedPlots(loc.occupiedPlots);
+    // setEditTotalPlots(loc.totalPlots);
+    // setEditOccupiedPlots(loc.occupiedPlots);
     setEditSupportedServices(loc.supportedServices || ['BURIAL']);
   };
 
   const handleEditSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingLoc) return;
-    const hasBurial = editSupportedServices.includes('BURIAL');
-    const tot = hasBurial ? (Number(editTotalPlots) || 0) : 0;
-    const occ = hasBurial ? (Number(editOccupiedPlots) || 0) : 0;
+    // const hasBurial = editSupportedServices.includes('BURIAL');
+    // const tot = hasBurial ? (Number(editTotalPlots) || 0) : 0;
+    // const occ = hasBurial ? (Number(editOccupiedPlots) || 0) : 0;
     const updated: Location = {
       ...editingLoc,
       name: editName,
       code: editCode.toUpperCase(),
       address: editAddress,
       phone: editPhone,
-      totalPlots: tot,
-      occupiedPlots: occ,
-      availablePlots: Math.max(0, tot - occ),
+      totalPlots: editingLoc.totalPlots,
+      occupiedPlots: editingLoc.occupiedPlots,
+      availablePlots: editingLoc.availablePlots,
       supportedServices: editSupportedServices.length > 0 ? editSupportedServices : ['BURIAL'],
     };
     onUpdateLocation(updated);
     setEditingLoc(null);
   };
 
-  const totalCapacity = locations.reduce((sum, l) => sum + l.totalPlots, 0);
-  const totalOccupied = locations.reduce((sum, l) => sum + l.occupiedPlots, 0);
-  const totalAvailable = locations.reduce((sum, l) => sum + l.availablePlots, 0);
-  const avgOccupancy = totalCapacity > 0 ? Math.round((totalOccupied / totalCapacity) * 100) : 0;
+  // [DISABLED FOR NOW: Network-wide plot capacity summary]
+  // const totalCapacity = locations.reduce((sum, l) => sum + l.totalPlots, 0);
+  // const totalOccupied = locations.reduce((sum, l) => sum + l.occupiedPlots, 0);
+  // const totalAvailable = locations.reduce((sum, l) => sum + l.availablePlots, 0);
+  // const avgOccupancy = totalCapacity > 0 ? Math.round((totalOccupied / totalCapacity) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -142,7 +145,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
       </div>
 
       {/* Network Overview Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
           <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider block">
             Total Branches
@@ -156,6 +159,31 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
           </span>
         </div>
 
+        <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+          <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider block">
+            Burial Facilities
+          </span>
+          <div className="text-2xl font-black text-[#2563EB] mt-1 font-mono">
+            {locations.filter((l) => l.supportedServices?.includes('BURIAL')).length}
+          </div>
+          <span className="text-[10px] text-[#64748B] font-medium mt-1 block">
+            Offering burial &amp; name plates
+          </span>
+        </div>
+
+        <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+          <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider block">
+            Cremation Facilities
+          </span>
+          <div className="text-2xl font-black text-amber-600 mt-1 font-mono">
+            {locations.filter((l) => l.supportedServices?.includes('CREMATION')).length}
+          </div>
+          <span className="text-[10px] text-amber-700 font-medium mt-1 block">
+            Offering private cremation
+          </span>
+        </div>
+
+        {/* [DISABLED FOR NOW: Physical Plot Capacity & Occupancy KPI cards]
         <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
           <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider block">
             Total Plots Capacity
@@ -192,6 +220,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
             <span>{totalOccupied} Plots occupied</span>
           </span>
         </div>
+        */}
       </div>
 
       {/* Branch Cards Grid */}
@@ -202,8 +231,9 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {locations.map((loc) => {
-            const occupancyRate =
-              loc.totalPlots > 0 ? Math.round((loc.occupiedPlots / loc.totalPlots) * 100) : 0;
+            // [DISABLED FOR NOW: Physical plot occupancy rate]
+            // const occupancyRate =
+            //   loc.totalPlots > 0 ? Math.round((loc.occupiedPlots / loc.totalPlots) * 100) : 0;
 
             return (
               <div
@@ -256,7 +286,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                   </div>
                 </div>
 
-                {/* Plot Metrics */}
+                {/* [DISABLED FOR NOW: Per-branch Plot Capacity Metrics]
                 <div className="pt-3 border-t border-[#E2E8F0] space-y-2">
                   {loc.supportedServices?.includes('BURIAL') ? (
                     <>
@@ -270,7 +300,6 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                         </span>
                       </div>
 
-                      {/* Occupancy Progress Bar */}
                       <div className="w-full h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
@@ -309,6 +338,13 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                       </p>
                     </div>
                   )}
+                </div>
+                */}
+                <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-[11px]">
+                  <span className="text-[#64748B] font-medium">Status</span>
+                  <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md font-bold">
+                    Active Facility
+                  </span>
                 </div>
               </div>
             );
@@ -460,6 +496,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                 />
               </div>
 
+              {/* [DISABLED FOR NOW: Physical Grave Plot Capacity Input in Add Branch Modal]
               {supportedServices.includes('BURIAL') ? (
                 <div>
                   <label htmlFor="branch-capacity" className="block text-[#1E293B] font-semibold mb-1">
@@ -490,6 +527,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                   </div>
                 </div>
               )}
+              */}
 
               <div className="pt-2 flex items-center justify-end space-x-3">
                 <button
@@ -653,6 +691,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                 />
               </div>
 
+              {/* [DISABLED FOR NOW: Physical Grave Plot Capacity Input in Edit Branch Modal]
               {editSupportedServices.includes('BURIAL') ? (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -696,6 +735,7 @@ export const BranchLocationAdmin: React.FC<BranchLocationAdminProps> = ({
                   </div>
                 </div>
               )}
+              */}
 
               <div className="pt-2 flex items-center justify-end space-x-3">
                 <button

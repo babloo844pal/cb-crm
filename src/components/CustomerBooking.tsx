@@ -27,7 +27,8 @@ import {
   ArrowRight,
   ArrowLeft,
   User,
-  Tv,
+  // [DISABLED FOR NOW: Plot Map icon]
+  // Tv,
   Package,
   Check,
   AlertCircle,
@@ -49,7 +50,8 @@ interface CustomerBookingProps {
 
 export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   onCreateBooking,
-  existingBookings = [],
+  // [DISABLED FOR NOW: Occupied plot check]
+  // existingBookings = [],
   setActiveTab,
   services,
   combos,
@@ -94,10 +96,10 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   const [petBreed, setPetBreed] = useState('');
   const [petAge, setPetAge] = useState('');
 
-  // Plot Details State (Slide 2 - for Burial only)
-  const [plotSector, setPlotSector] = useState('Sector A');
-  const [plotRow, setPlotRow] = useState('A1');
-  const [plotSeat, setPlotSeat] = useState('01');
+  // [DISABLED FOR NOW: Plot Details State (Slide 2 - physical plot structure disabled)]
+  // const [plotSector, setPlotSector] = useState('Sector A');
+  // const [plotRow, setPlotRow] = useState('A1');
+  // const [plotSeat, setPlotSeat] = useState('01');
 
   // Filter Combos & Standalone Services by selected serviceType
   const availableCombos = combos.filter((c) => {
@@ -206,6 +208,8 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
         setValidationError('Please enter pet name.');
         return;
       }
+      // [DISABLED FOR NOW: Physical grave plot seat validation]
+      /*
       if (serviceType === 'BURIAL') {
         if (!plotSeat.trim() || !/^\d{1,3}$/.test(plotSeat.trim())) {
           setValidationError('Please enter a valid numeric plot seat number (e.g. 01).');
@@ -228,6 +232,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
           return;
         }
       }
+      */
     }
 
     // Validate Slide 3
@@ -269,7 +274,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
       setValidationError('Customer information is incomplete.');
       return;
     }
-    if (!petName.trim() || (serviceType === 'BURIAL' && !plotSeat.trim())) {
+    if (!petName.trim()) {
       setCurrentSlide(2);
       setValidationError('Pet & registration details are incomplete.');
       return;
@@ -288,6 +293,8 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
         petType,
         petBreed: petBreed.trim(),
         petAge: petAge.trim(),
+        // [DISABLED FOR NOW: Physical grave plot seat fields]
+        /*
         ...(serviceType === 'BURIAL'
           ? {
               plotSector: plotSector as 'Sector A' | 'Sector B' | 'Sector C',
@@ -298,6 +305,13 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
               cremationDisposition,
               cremationWitness,
             }),
+        */
+        ...(serviceType === 'CREMATION'
+          ? {
+              cremationDisposition,
+              cremationWitness,
+            }
+          : {}),
         selectionType,
         ...(selectionType === 'COMBO'
           ? { selectedComboPackageId: selectedCombo?.id }
@@ -334,9 +348,13 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
     { number: 1, title: 'Customer Details', short: 'Customer', icon: User },
     {
       number: 2,
-      title: serviceType === 'BURIAL' ? 'Pet & Plot Map' : 'Pet & Cremation',
-      short: serviceType === 'BURIAL' ? 'Pet & Plot' : 'Pet & Memorial',
-      icon: serviceType === 'BURIAL' ? Tv : Flame,
+      // [DISABLED FOR NOW: Plot Map label]
+      // title: serviceType === 'BURIAL' ? 'Pet & Plot Map' : 'Pet & Cremation',
+      // short: serviceType === 'BURIAL' ? 'Pet & Plot' : 'Pet & Memorial',
+      // icon: serviceType === 'BURIAL' ? Tv : Flame,
+      title: serviceType === 'BURIAL' ? 'Pet Details' : 'Pet & Cremation',
+      short: serviceType === 'BURIAL' ? 'Pet Details' : 'Pet & Memorial',
+      icon: serviceType === 'BURIAL' ? HeartHandshake : Flame,
     },
     { number: 3, title: 'Package Selection', short: 'Packages', icon: Package },
     { number: 4, title: 'Payment & Review', short: 'Review & Pay', icon: Receipt },
@@ -355,7 +373,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
               New Customer Registration & Billing
             </h2>
             <p className="text-xs text-[#475569] mt-0.5">
-              Step-by-step registration wizard for customer details, grave plot allotment, service selection, and instant invoice.
+              Step-by-step registration wizard for customer details, pet memorial record, service selection, and instant invoice.
             </p>
           </div>
         </div>
@@ -682,18 +700,18 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                   {serviceType === 'CREMATION' ? (
                     <Flame className="w-4 h-4" />
                   ) : (
-                    <Tv className="w-4 h-4" />
+                    <HeartHandshake className="w-4 h-4" />
                   )}
                   <span>
                     {serviceType === 'CREMATION'
                       ? 'Slide 2: Pet Profile & Cremation Arrangements'
-                      : 'Slide 2: Pet Profile & Grave Plot Allotment'}
+                      : 'Slide 2: Pet Profile & Burial Record'}
                   </span>
                 </div>
                 <h3 className="text-base font-bold text-[#1E293B] mt-0.5">
                   {serviceType === 'CREMATION'
                     ? 'Record pet details, select memorial keepsake urn, and family attendance preferences'
-                    : 'Record pet details and allocate a designated grave plot seat'}
+                    : 'Record pet details for burial registration and name plate allotment'}
                 </h3>
               </div>
 
@@ -773,8 +791,15 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                 </div>
               </div>
 
-              {/* Conditional: Burial Grave Plot Allotment VS Cremation Memorial Preferences */}
+              {/* Conditional: Burial Info (Plot Map disabled for now) VS Cremation Memorial Preferences */}
               {serviceType === 'BURIAL' ? (
+                <div className="bg-[#EFF6FF]/60 border border-blue-200 p-4 rounded-2xl text-xs text-[#475569] flex items-center space-x-2.5">
+                  <Tag className="w-4 h-4 text-[#2563EB] shrink-0" />
+                  <span>
+                    Name plate &amp; burial records are tracked directly by pet and customer profile (no physical plot seat selection required).
+                  </span>
+                </div>
+                /* [DISABLED FOR NOW: Grave Plot Seat Designation UI kept for future use]
                 <div className="bg-[#EFF6FF]/60 border border-blue-200 p-4 rounded-2xl space-y-3">
                   <div className="flex items-center justify-between text-xs font-bold text-[#1E293B]">
                     <span className="flex items-center space-x-1.5">
@@ -846,6 +871,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                     </div>
                   </div>
                 </div>
+                */
               ) : (
                 <div className="bg-amber-50/70 border border-amber-200 p-4 sm:p-5 rounded-2xl space-y-4">
                   <div className="flex items-center justify-between text-xs font-bold text-[#1E293B]">
@@ -1100,14 +1126,15 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
 
                   <div>
                     <span className="text-[#64748B] block text-[11px]">
-                      {serviceType === 'BURIAL' ? 'Pet & Allocated Plot:' : 'Pet & Memorial Arrangement:'}
+                      {serviceType === 'BURIAL' ? 'Pet & Burial Service:' : 'Pet & Memorial Arrangement:'}
                     </span>
                     <strong className="text-[#1E293B] block font-bold">
                       {petName || '—'} ({petType})
                     </strong>
                     {serviceType === 'BURIAL' ? (
-                      <span className="font-mono text-[#2563EB] text-[11px] font-bold">
-                        {plotSector} • {plotRow.replace('Row ', '')}-{plotSeat}
+                      <span className="font-semibold text-[#2563EB] text-[11px]">
+                        Burial Service • {userLocation.name}
+                        {/* [DISABLED FOR NOW: Plot Seat Recap] {plotSector} • {plotRow.replace('Row ', '')}-{plotSeat} */}
                       </span>
                     ) : (
                       <span className="text-amber-800 text-[11px] font-semibold block">
@@ -1275,15 +1302,16 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#64748B]">
-                  {receiptModal.booking.serviceType === 'CREMATION' ? 'Pet & Service:' : 'Pet & Plot:'}
-                </span>
+                <span className="text-[#64748B]">Pet &amp; Service:</span>
                 <span className="font-bold text-[#1E293B]">
                   {receiptModal.booking.petName} ({receiptModal.booking.petType}) •{' '}
                   {receiptModal.booking.serviceType === 'CREMATION' ? (
                     <span className="text-amber-700 font-semibold">Cremation Keepsake Urn</span>
                   ) : (
-                    <>Plot <span className="font-mono">{receiptModal.booking.plotNumber}</span></>
+                    <span className="text-[#2563EB] font-semibold">
+                      Burial Service
+                      {/* [DISABLED FOR NOW: Plot Number] Plot <span className="font-mono">{receiptModal.booking.plotNumber}</span> */}
+                    </span>
                   )}
                 </span>
               </div>
@@ -1332,12 +1360,14 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
                   setReceiptModal(null);
                   setCurrentSlide(1);
                   if (currentUser.role !== 'OPERATOR') {
-                    setActiveTab('cinema-plots');
+                    // [DISABLED FOR NOW: Plot Map redirect]
+                    // setActiveTab('cinema-plots');
+                    setActiveTab('subscriptions');
                   }
                 }}
                 className="flex-1 min-h-[44px] py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-xl font-bold text-xs transition-colors cursor-pointer"
               >
-                {currentUser.role === 'OPERATOR' ? 'Start Another Booking' : 'View Plot Map'}
+                {currentUser.role === 'OPERATOR' ? 'Start Another Booking' : 'View Name Plate Subscriptions'}
               </button>
             </div>
           </div>

@@ -6,7 +6,8 @@ import {
   CheckCircle2,
   Building2,
   ArrowRight,
-  Tv,
+  // [DISABLED FOR NOW: Plot Map]
+  // Tv,
   Send,
   UserPlus,
   Printer,
@@ -80,7 +81,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             Welcome to Peaceful Paws CRM
           </h2>
           <p className="text-xs sm:text-sm text-[#475569] mt-1">
-            Real-time overview of customer bookings, financial collections, grave plot occupancy, and annual ₹5,000 name plate renewals.
+            Real-time overview of customer bookings, financial collections, branch operations, and annual ₹5,000 name plate renewals.
           </p>
         </div>
 
@@ -93,6 +94,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <UserPlus className="w-4 h-4" />
             <span>New Customer Booking</span>
           </button>
+          {/* [DISABLED FOR NOW: Plot Map button kept for future use]
           <button
             type="button"
             onClick={() => setActiveTab('cinema-plots')}
@@ -101,6 +103,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <Tv className="w-4 h-4 text-[#2563EB]" />
             <span>Plot Map</span>
           </button>
+          */}
         </div>
       </div>
 
@@ -316,10 +319,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <Building2 className="w-4 h-4 text-[#2563EB]" />
               <span>
                 {currentUser?.role === 'MANAGER'
-                  ? 'Assigned Branch Plot Occupancy'
-                  : 'Branch Office Plot Occupancy (Click branch to open Plot Map)'}
+                  ? 'Assigned Branch Overview'
+                  : 'Branch Office Overview (Click branch to view subscriptions)'}
               </span>
             </h3>
+            {/* [DISABLED FOR NOW: Open Plot Map link]
             <button
               type="button"
               onClick={() => setActiveTab('cinema-plots')}
@@ -327,6 +331,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             >
               Open Plot Map
             </button>
+            */}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -336,9 +341,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
             ).map((loc) => {
               const locBookings = bookings.filter((b) => b.locationId === loc.id);
               const locRevenue = locBookings.reduce((sum, b) => sum + b.totalAmount, 0);
-              const occPercent =
-                loc.totalPlots > 0 ? Math.round((loc.occupiedPlots / loc.totalPlots) * 100) : 0;
-              const hasBurial = loc.supportedServices?.includes('BURIAL') ?? true;
+              // [DISABLED FOR NOW: Grave Plot Occupancy metrics]
+              // const occPercent =
+              //   loc.totalPlots > 0 ? Math.round((loc.occupiedPlots / loc.totalPlots) * 100) : 0;
+              // const hasBurial = loc.supportedServices?.includes('BURIAL') ?? true;
 
               return (
                 <button
@@ -348,7 +354,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     if (onSelectLocationFromDashboard) {
                       onSelectLocationFromDashboard(loc.id);
                     }
-                    setActiveTab('cinema-plots');
+                    // [DISABLED FOR NOW: Plot Map navigation]
+                    // setActiveTab('cinema-plots');
+                    setActiveTab('subscriptions');
                   }}
                   className="text-left bg-[#F8FAFC] hover:bg-[#EFF6FF]/60 border border-[#E2E8F0] hover:border-[#2563EB] rounded-xl p-4 space-y-3 cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-xs"
                 >
@@ -375,6 +383,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </span>
                   </div>
 
+                  {/* [DISABLED FOR NOW: Grave Plot Occupancy Progress Bar]
                   <div>
                     {hasBurial ? (
                       <>
@@ -401,6 +410,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       </div>
                     )}
                   </div>
+                  */}
 
                   <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-between text-xs">
                     <div>
@@ -410,7 +420,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       </span>
                     </div>
                     <span className="text-xs font-bold text-[#2563EB] flex items-center">
-                      <span>Open Map</span>
+                      <span>View Subscriptions</span>
                       <ArrowRight className="w-3.5 h-3.5 ml-1" />
                     </span>
                   </div>
@@ -489,7 +499,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <div>
                     <span className="font-bold text-[#1E293B] block">{b.customerName}</span>
                     <span className="text-[#64748B] block text-[11px]">
-                      Pet: {b.petName} • Plot <strong className="font-mono">{b.plotNumber}</strong>
+                      Pet: {b.petName} •{' '}
+                      <strong className="font-mono">{b.serviceType || 'BURIAL'}</strong>
+                      {/* [DISABLED FOR NOW: Plot Number] • Plot <strong className="font-mono">{b.plotNumber}</strong> */}
                     </span>
                   </div>
                   <span className="font-bold text-[#2563EB] font-mono">
@@ -540,10 +552,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#64748B]">Pet & Plot:</span>
+                <span className="text-[#64748B]">Pet & Service:</span>
                 <span className="font-bold text-[#1E293B]">
                   {selectedReceiptBooking.petName} ({selectedReceiptBooking.petType}) •{' '}
-                  <span className="font-mono">{selectedReceiptBooking.plotNumber}</span>
+                  <span className="font-mono">{selectedReceiptBooking.serviceType || 'BURIAL'}</span>
+                  {/* [DISABLED FOR NOW: Plot Number] <span className="font-mono">{selectedReceiptBooking.plotNumber}</span> */}
                 </span>
               </div>
               <div className="flex justify-between pt-1 border-t border-[#E2E8F0]">
@@ -563,6 +576,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <Printer className="w-4 h-4" />
                 <span>Print Official Receipt</span>
               </button>
+              {/* [DISABLED FOR NOW: View Plot Location Map button]
               <button
                 type="button"
                 onClick={() => {
@@ -572,6 +586,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 className="flex-1 min-h-[44px] py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-xl font-bold text-xs transition-colors cursor-pointer"
               >
                 View Plot Location Map
+              </button>
+              */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedReceiptBooking(null);
+                  setActiveTab('subscriptions');
+                }}
+                className="flex-1 min-h-[44px] py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-xl font-bold text-xs transition-colors cursor-pointer"
+              >
+                View Name Plate Subscriptions
               </button>
             </div>
           </div>

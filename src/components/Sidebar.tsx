@@ -5,9 +5,10 @@ import { AppUser, Location } from '../lib/types';
 import {
   LayoutDashboard,
   UserPlus,
-  Tv,
+  // [DISABLED FOR NOW: Plot Map & Field Audit]
+  // Tv,
   Tag,
-  ShieldCheck,
+  // ShieldCheck,
   Package,
   Users,
   Building2,
@@ -76,15 +77,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'booking', label: 'New Customer Booking', icon: UserPlus },
-        { id: 'cinema-plots', label: 'Plot Map', icon: Tv, highlight: true },
+        // [DISABLED FOR NOW: Plot Map hidden until physical plot layout is introduced]
+        // { id: 'cinema-plots', label: 'Plot Map', icon: Tv, highlight: true },
       ],
     });
 
     menuGroups.push({
-      title: 'SUBSCRIPTIONS & AUDIT',
+      // title: 'SUBSCRIPTIONS & AUDIT',
+      title: 'SUBSCRIPTIONS',
       items: [
         { id: 'subscriptions', label: 'Name Plate Subscriptions', icon: Tag, badge: expiringCount },
-        { id: 'audit', label: 'Supervisor Field Audit', icon: ShieldCheck },
+        // [DISABLED FOR NOW: Field Audit hidden for future use]
+        // { id: 'audit', label: 'Supervisor Field Audit', icon: ShieldCheck },
       ],
     });
 

@@ -139,6 +139,8 @@ export const createBookingSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
+    // [DISABLED FOR NOW: Physical plot structure is not used; manage Name Plates without Plot Map]
+    /*
     if (data.serviceType === 'BURIAL') {
       if (!data.plotSector) {
         ctx.addIssue({
@@ -162,6 +164,7 @@ export const createBookingSchema = z
         });
       }
     }
+    */
 
     if (data.selectionType === 'COMBO' && !data.selectedComboPackageId) {
       ctx.addIssue({

@@ -1,4 +1,31 @@
 import { NextRequest } from 'next/server';
+import { jsonNoStore } from '@/lib/server/security';
+
+// [DISABLED FOR NOW: Supervisor Field Audit functionality is temporarily commented out for future use]
+export async function GET(_request: NextRequest) {
+  void _request;
+  return jsonNoStore(
+    {
+      error: 'Field Audit module is temporarily disabled.',
+      code: 'FEATURE_DISABLED',
+      auditLogs: [],
+    },
+    503
+  );
+}
+
+export async function POST(_request: NextRequest) {
+  void _request;
+  return jsonNoStore(
+    {
+      error: 'Field Audit module is temporarily disabled.',
+      code: 'FEATURE_DISABLED',
+    },
+    503
+  );
+}
+
+/*
 import crypto from 'crypto';
 import { prisma } from '@/lib/server/prisma';
 import { requireAuth, resolveScopedLocationId } from '@/lib/server/auth';
@@ -7,7 +34,6 @@ import {
   assertSameOrigin,
   enforceRateLimit,
   handleApiError,
-  jsonNoStore,
   parseJsonBody,
   serializeSubscription,
 } from '@/lib/server/security';
@@ -44,7 +70,6 @@ export async function POST(request: NextRequest) {
     const input = await parseJsonBody(request, createAuditSchema);
     const normalizedSerial = input.tagSerial.trim();
 
-    // Branch-scoped lookup: Managers can only verify tags within their assigned branch
     const matchedSub = await prisma.namePlateSubscription.findFirst({
       where: {
         tagSerial: normalizedSerial,
@@ -52,7 +77,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Resolve locationId safely for the audit log record
     let resolvedLocationId = matchedSub?.locationId || user.assignedLocationId || input.locationId;
     if (!resolvedLocationId) {
       const firstLoc = await prisma.location.findFirst({ orderBy: { createdAt: 'asc' } });
@@ -114,3 +138,4 @@ export async function POST(request: NextRequest) {
     return handleApiError(err);
   }
 }
+*/

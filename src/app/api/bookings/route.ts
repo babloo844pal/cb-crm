@@ -146,13 +146,18 @@ export async function POST(request: NextRequest) {
         resolvedServiceIds = dbServices.map((s) => s.id);
       }
 
-      // Normalize plot identifiers & enforce atomic occupancy for BURIAL
+      // Normalize plot identifiers (Plot Map / physical plot structure is disabled for now)
       let plotSector = 'Crematorium Facility';
-      let plotRow: string | null = null;
+      const plotRow: string | null = null;
       let plotNumber = 'CREMATION-URN';
-      let burialPlotKey: string | null = null;
+      const burialPlotKey: string | null = null;
 
       if (input.serviceType === 'BURIAL') {
+        plotSector = 'General Grounds';
+        plotNumber = 'NO-PLOT';
+
+        // [DISABLED FOR NOW: Physical grave plot seat allotment & occupancy tracking]
+        /*
         if (location.totalPlots > 0 && location.occupiedPlots >= location.totalPlots) {
           throw new HttpError(
             409,
@@ -177,6 +182,7 @@ export async function POST(request: NextRequest) {
             availablePlots: Math.max(0, location.totalPlots - nextOccupied),
           },
         });
+        */
       }
 
       const todayStr = getTodayIsoDate();
@@ -240,9 +246,9 @@ export async function POST(request: NextRequest) {
           customerName: input.customerName,
           serviceType: input.serviceType,
           plot:
-            input.serviceType === 'BURIAL'
+            input.serviceType === 'BURIAL' && plotNumber !== 'NO-PLOT'
               ? plotNumber
-              : `Memorial Plaque (${location.name})`,
+              : `Memorial Name Plate (${location.name})`,
           expiryDate,
           status: 'ACTIVE',
           location: location.name,
