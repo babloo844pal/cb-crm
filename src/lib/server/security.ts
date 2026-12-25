@@ -220,13 +220,42 @@ export function getTodayIsoDate(): string {
 }
 
 export function addYearsIsoDate(baseIsoDate: string, years: number): string {
+  return addMonthsIsoDate(baseIsoDate, years * 12);
+}
+
+/**
+ * Adds exact calendar months in UTC, clamping end-of-month dates cleanly
+ * (e.g. 2026-01-31 + 1 month -> 2026-02-28).
+ */
+export function addMonthsIsoDate(baseIsoDate: string, months: number): string {
   const parts = baseIsoDate.split('-').map(Number);
-  const d =
-    parts.length === 3 && !parts.some(Number.isNaN)
-      ? new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))
-      : new Date();
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  return d.toISOString().slice(0, 10);
+  const year = parts.length === 3 && !parts.some(Number.isNaN) ? parts[0] : new Date().getUTCFullYear();
+  const monthIndex = parts.length === 3 && !parts.some(Number.isNaN) ? parts[1] - 1 : new Date().getUTCMonth();
+  const day = parts.length === 3 && !parts.some(Number.isNaN) ? parts[2] : new Date().getUTCDate();
+
+  const totalMonths = monthIndex + months;
+  const targetYear = year + Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, lastDayOfTargetMonth);
+
+  return new Date(Date.UTC(targetYear, targetMonth, clampedDay)).toISOString().slice(0, 10);
+}
+
+export function formatDurationLabel(months: number): string {
+  const safe = Math.max(1, Math.round(months));
+  const years = Math.floor(safe / 12);
+  const remMonths = safe % 12;
+
+  if (years > 0 && remMonths === 0) {
+    return years === 1 ? '1 Year' : `${years} Years`;
+  }
+  if (years === 0) {
+    return remMonths === 1 ? '1 Month' : `${remMonths} Months`;
+  }
+  const yPart = years === 1 ? '1 Year' : `${years} Years`;
+  const mPart = remMonths === 1 ? '1 Month' : `${remMonths} Months`;
+  return `${yPart} ${mPart}`;
 }
 
 export function computeDaysUntilExpiry(expiryDateStr: string): number {

@@ -28,7 +28,9 @@ export const BillFullScreenModal: React.FC<BillFullScreenModalProps> = ({
 
     const message = [
       `Dear ${bill.customerName},`,
-      `Our heartfelt condolences for ${bill.petName}.`,
+      bill.sourceType === 'RENEWAL'
+        ? `Thank you for renewing the memorial Name Plate for ${bill.petName}.`
+        : `Our heartfelt condolences for ${bill.petName}.`,
       `Please find your official Bill cum Receipt (#${bill.billNumber}) for Rs. ${bill.totalAmount.toLocaleString('en-IN')} (${bill.status}):`,
       publicBillUrl,
       bill.tagSerial ? `Name Plate Tag: #${bill.tagSerial}` : '',

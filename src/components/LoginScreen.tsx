@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ShieldCheck, HeartHandshake, AlertCircle, Lock, Loader2 } from 'lucide-react';
+import Image from 'next/image';
+import { ShieldCheck, AlertCircle, Lock, Loader2 } from 'lucide-react';
 import { signInWithGoogleForIdToken, isFirebaseClientConfigured } from '../lib/firebase';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { ThemeToggle } from './ThemeToggle';
@@ -49,8 +50,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
       <main className="w-full max-w-md mx-auto my-auto">
         <div className="bg-white/95 backdrop-blur-md border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-lg space-y-6">
           <div className="text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center mx-auto shadow-sm">
-              <HeartHandshake className="w-7 h-7" />
+            <div className="w-16 h-16 rounded-2xl bg-white border border-[#E2E8F0] flex items-center justify-center p-2 mx-auto shadow-sm">
+              <Image
+                src="/icons/logo.png"
+                alt="Peaceful Paws CRM Logo"
+                width={48}
+                height={48}
+                unoptimized
+                className="w-12 h-12 object-contain"
+              />
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-extrabold text-[#1E293B]">

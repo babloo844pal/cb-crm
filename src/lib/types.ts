@@ -1,6 +1,18 @@
 export type SubscriptionStatus = 'ACTIVE' | 'EXPIRED' | 'EXPIRING_SOON' | 'ALLOTTED_TODAY' | 'RENEWED_TODAY' | 'UNAUTHORIZED' | 'PENDING_RENEWAL';
 export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'OPERATOR';
 export type ServiceType = 'BURIAL' | 'CREMATION';
+export type PaymentMethod = 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+
+export interface RenewSubscriptionInput {
+  durationMonths: number;
+  billedAmount: number;
+  discountAmount?: number;
+  paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  paymentDate: string;
+  paymentVerified: true;
+  notes?: string;
+}
 
 export function isAdminRole(role?: UserRole | null): boolean {
   return role === 'SUPER_ADMIN' || role === 'ADMIN';

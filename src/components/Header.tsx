@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useSyncExternalStore } from 'react';
+import Image from 'next/image';
 import { AppUser, Location, isAdminRole } from '../lib/types';
 import { AuthModal } from './AuthModal';
 import { ThemeToggle } from './ThemeToggle';
@@ -19,7 +20,6 @@ import {
   Building2,
   Menu,
   X,
-  HeartHandshake,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -70,7 +70,10 @@ export const Header: React.FC<HeaderProps> = ({
   }[] = [];
 
   if (isOperator) {
-    navItems = [{ id: 'booking', label: 'New Booking', icon: UserPlus }];
+    navItems = [
+      { id: 'dashboard', label: 'Front Desk', icon: LayoutDashboard },
+      { id: 'booking', label: 'New Booking', icon: UserPlus },
+    ];
   } else {
     navItems = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -107,11 +110,18 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
-            onClick={() => setActiveTab(isOperator ? 'booking' : 'dashboard')}
+            onClick={() => setActiveTab('dashboard')}
             className="flex items-center space-x-2 cursor-pointer lg:hidden text-left py-1"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#2563EB] flex items-center justify-center text-white shadow-xs shrink-0">
-              <HeartHandshake className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-white border border-[#E2E8F0] flex items-center justify-center p-1 shadow-xs shrink-0">
+              <Image
+                src="/icons/logo.png"
+                alt="Peaceful Paws CRM Logo"
+                width={28}
+                height={28}
+                unoptimized
+                className="w-7 h-7 object-contain"
+              />
             </div>
             <span className="font-bold text-xs text-[#1E293B] truncate hidden sm:inline">
               Peaceful Paws
@@ -141,38 +151,6 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
         </div>
-
-        {/* Desktop Quick Navigation Pills */}
-        <nav className="hidden xl:flex items-center space-x-1" aria-label="Top navigation">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#2563EB] text-white shadow-xs'
-                    : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#1E293B]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{item.label}</span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span
-                    className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold ${
-                      isActive ? 'bg-white text-[#2563EB]' : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
 
         {/* Right User Tools & Profile */}
         <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">

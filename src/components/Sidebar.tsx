@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { AppUser, Location, isAdminRole } from '../lib/types';
 import {
   LayoutDashboard,
@@ -15,7 +16,6 @@ import {
   Building2,
   LucideIcon,
   X,
-  HeartHandshake,
   Lock,
 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
@@ -65,10 +65,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const menuGroups: MenuGroup[] = [];
 
   if (isOperator) {
-    // Operator can ONLY attend New Booking functionality
+    // Operator has Front Desk overview + New Booking intake
     menuGroups.push({
       title: 'FRONT DESK',
       items: [
+        { id: 'dashboard', label: 'Front Desk', icon: LayoutDashboard },
         { id: 'booking', label: 'New Customer Booking', icon: UserPlus, highlight: true },
       ],
     });
@@ -137,11 +138,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="p-5 border-b border-[#E2E8F0] flex items-center justify-between">
             <button
               type="button"
-              onClick={() => handleSelectTab(isOperator ? 'booking' : 'dashboard')}
+              onClick={() => handleSelectTab('dashboard')}
               className="flex items-center space-x-3 text-left cursor-pointer group"
             >
-              <div className="w-10 h-10 rounded-xl bg-[#2563EB] group-hover:bg-[#1D4ED8] flex items-center justify-center text-white shadow-sm transition-colors duration-200">
-                <HeartHandshake className="w-5 h-5" aria-hidden="true" />
+              <div className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] flex items-center justify-center p-1 shadow-sm shrink-0 transition-colors duration-200">
+                <Image
+                  src="/icons/logo.png"
+                  alt="Peaceful Paws CRM Logo"
+                  width={32}
+                  height={32}
+                  unoptimized
+                  className="w-8 h-8 object-contain"
+                />
               </div>
               <div>
                 <h1 className="font-bold text-[#1E293B] text-sm leading-tight">

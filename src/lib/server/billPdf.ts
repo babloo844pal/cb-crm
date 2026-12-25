@@ -242,9 +242,17 @@ export async function generateBillPdfBuffer(
     ty += 18;
 
     if (bill.discountAmount > 0) {
-      doc.fillColor('#059669').font('Helvetica').text('Package Discount', totalsX + 12, ty, {
-        width: 110,
-      });
+      doc
+        .fillColor('#059669')
+        .font('Helvetica')
+        .text(
+          bill.sourceType === 'RENEWAL' ? 'Renewal Discount' : 'Package Discount',
+          totalsX + 12,
+          ty,
+          {
+            width: 110,
+          }
+        );
       doc.font('Helvetica-Bold').text(`- ${formatInr(bill.discountAmount)}`, totalsX + 122, ty, {
         width: 96,
         align: 'right',
@@ -266,20 +274,29 @@ export async function generateBillPdfBuffer(
       align: 'right',
     });
 
-    // Left of totals: Combo info & Non-GST notice
+    // Left of totals: Combo/Billing Reference & Non-GST notice
+    let leftNotesY = y + 8;
     if (bill.comboPackageName) {
       doc.fillColor('#334155').font('Helvetica-Bold').fontSize(8.5);
-      doc.text(`Package Applied: ${bill.comboPackageName}`, left, y + 8, { width: 265 });
+      doc.text(`Package Applied: ${bill.comboPackageName}`, left, leftNotesY, { width: 265 });
+      leftNotesY += 16;
+    }
+    if ('notes' in bill && bill.notes) {
+      doc.fillColor('#334155').font('Helvetica').fontSize(8);
+      doc.text(`Ref/Details: ${bill.notes}`, left, leftNotesY, { width: 265 });
+      leftNotesY += 26;
     }
     doc.fillColor('#64748B').font('Helvetica').fontSize(8.5);
     doc.text(
       'Tax Note: Exempt / Non-GST Pet Memorial Service. Full payment received against services rendered.',
       left,
-      y + (bill.comboPackageName ? 24 : 8),
+      leftNotesY,
       { width: 265 }
     );
 
-    y += bill.discountAmount > 0 ? 94 : 74;
+    const totalsHeight = bill.discountAmount > 0 ? 94 : 74;
+    const leftHeight = leftNotesY + 26 - y;
+    y += Math.max(totalsHeight, leftHeight);
 
     // Amount in Words Banner
     doc.roundedRect(left, y, pageWidth, 34, 5).fillAndStroke('#EFF6FF', '#BFDBFE');
@@ -313,7 +330,9 @@ export async function generateBillPdfBuffer(
         doc.text(`In loving memory of ${bill.petName}`, left + 84, y + 10, { width: 240 });
         doc.fillColor('#475569').font('Helvetica').fontSize(8.5);
         doc.text(
-          `Name Plate Serial: ${bill.tagSerial || 'Issued'} • Valid for 1 Year`,
+          `Name Plate Serial: ${bill.tagSerial || 'Issued'}${
+            bill.sourceType === 'RENEWAL' ? ' • Renewal Receipt' : ' • Valid for 1 Year'
+          }`,
           left + 84,
           y + 26,
           { width: 240 }

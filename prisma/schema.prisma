@@ -256,7 +256,14 @@ model SubscriptionRenewal {
   id                 String                @id @db.VarChar(64)
   subscriptionId     String                @db.VarChar(64)
   locationId         String                @db.VarChar(64)
+  durationMonths     Int                   @default(12)
+  listAmount         Int?
+  discountAmount     Int                   @default(0)
   amountPaid         Int
+  paymentMethod      PaymentMethod         @default(ONLINE_UPI)
+  paymentReference   String?               @db.VarChar(120)
+  paymentDate        String?               @db.VarChar(16)
+  notes              String?               @db.VarChar(600)
   previousExpiryDate String                @db.VarChar(16)
   newExpiryDate      String                @db.VarChar(16)
   renewedByUserId    String?               @db.VarChar(64)

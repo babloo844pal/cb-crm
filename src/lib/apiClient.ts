@@ -8,6 +8,7 @@ import type {
   Location,
   NamePlateSubscription,
   PublicBillRecord,
+  RenewSubscriptionInput,
   RevenueStats,
   ServiceItem,
   ServiceType,
@@ -135,10 +136,10 @@ export const apiClient = {
     });
   },
 
-  renewSubscription(subId: string) {
+  renewSubscription(subId: string, input: RenewSubscriptionInput) {
     return requestJson<{ subscription: NamePlateSubscription; bill: BillRecord }>(
       `/api/subscriptions/${encodeURIComponent(subId)}/renew`,
-      { method: 'POST', body: JSON.stringify({}) }
+      { method: 'POST', body: JSON.stringify(input) }
     );
   },
 

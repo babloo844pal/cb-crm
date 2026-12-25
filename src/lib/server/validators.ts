@@ -242,3 +242,53 @@ export const cancelBillSchema = z
     reason: z.string().trim().min(3, 'Please provide a cancellation reason').max(300),
   })
   .strict();
+
+export const renewSubscriptionSchema = z
+  .object({
+    durationMonths: z.coerce
+      .number()
+      .int('Duration must be a whole number of months')
+      .min(1, 'Minimum renewal period is 1 month')
+      .max(120, 'Maximum renewal period is 120 months (10 years)'),
+    billedAmount: z.coerce
+      .number()
+      .int('Subscription amount must be a whole rupee amount')
+      .min(1, 'Subscription amount must be at least ₹1')
+      .max(10_000_000, 'Subscription amount exceeds allowed limit'),
+    discountAmount: z.coerce
+      .number()
+      .int('Discount must be a whole rupee amount')
+      .min(0, 'Discount cannot be negative')
+      .max(10_000_000)
+      .optional()
+      .default(0),
+    paymentMethod: z.enum(['QR_CODE', 'CASH', 'WHATSAPP_PAY_LINK', 'ONLINE_UPI']),
+    paymentReference: z.string().trim().max(120).optional().default(''),
+    paymentDate: z
+      .string()
+      .trim()
+      .regex(isoDateRegex, 'Payment date must be in YYYY-MM-DD format'),
+    paymentVerified: z.literal(true, {
+      error: 'Payment receipt must be explicitly verified before issuing the renewal bill',
+    }),
+    notes: z.string().trim().max(400).optional().default(''),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.discountAmount >= data.billedAmount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Discount must be less than the subscription amount (net payable must be at least ₹1)',
+        path: ['discountAmount'],
+      });
+    }
+
+    if (data.paymentMethod !== 'CASH' && data.paymentReference.trim().length < 4) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          'Transaction Reference / UTR number (minimum 4 characters) is required to verify digital payments',
+        path: ['paymentReference'],
+      });
+    }
+  });

@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { HeartHandshake, ShieldCheck, CheckCircle2, Ban } from 'lucide-react';
+import Image from 'next/image';
+import { ShieldCheck, CheckCircle2, Ban } from 'lucide-react';
 import type { BillRecord, PublicBillRecord } from '../lib/types';
 
 interface BillDocumentProps {
@@ -43,8 +44,15 @@ export const BillDocument: React.FC<BillDocumentProps> = ({ bill }) => {
       {/* Top Organization Header Band */}
       <div className="bg-slate-900 text-white px-6 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start space-x-3.5">
-          <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-            <HeartHandshake className="w-7 h-7" />
+          <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center p-1.5 shrink-0 shadow-sm">
+            <Image
+              src="/icons/logo.png"
+              alt="Peaceful Paws Memorial Services Logo"
+              width={36}
+              height={36}
+              unoptimized
+              className="w-9 h-9 object-contain"
+            />
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
@@ -224,6 +232,12 @@ export const BillDocument: React.FC<BillDocumentProps> = ({ bill }) => {
                 Package Applied: {bill.comboPackageName}
               </div>
             )}
+            {'notes' in bill && bill.notes && (
+              <div className="bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-[11px] leading-relaxed">
+                <span className="font-bold text-slate-800">Payment &amp; Billing Reference: </span>
+                {bill.notes}
+              </div>
+            )}
             <p className="text-[11px] leading-relaxed text-slate-500">
               <strong>Tax Note:</strong> Exempt / Non-GST Pet Memorial Service. Full payment
               received against the services listed above.
@@ -240,7 +254,9 @@ export const BillDocument: React.FC<BillDocumentProps> = ({ bill }) => {
 
             {bill.discountAmount > 0 && (
               <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>Package Discount</span>
+                <span>
+                  {bill.sourceType === 'RENEWAL' ? 'Renewal Discount' : 'Package Discount'}
+                </span>
                 <span className="font-mono">- ₹{bill.discountAmount.toLocaleString('en-IN')}</span>
               </div>
             )}
@@ -282,7 +298,8 @@ export const BillDocument: React.FC<BillDocumentProps> = ({ bill }) => {
               </div>
               {bill.tagSerial && (
                 <p className="text-[11px] font-mono text-blue-700 font-semibold">
-                  Name Plate Serial: #{bill.tagSerial} • Valid for 1 Year
+                  Name Plate Serial: #{bill.tagSerial}
+                  {bill.sourceType === 'RENEWAL' ? ' • Renewal Receipt' : ' • Valid for 1 Year'}
                 </p>
               )}
               <p className="text-[11px] text-slate-500 max-w-sm leading-relaxed">

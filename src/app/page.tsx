@@ -12,6 +12,7 @@ import {
   AppUser,
   ServiceItem,
   ComboPackage,
+  RenewSubscriptionInput,
   RevenueStats,
   isAdminRole,
 } from '../lib/types';
@@ -220,7 +221,7 @@ export default function Home() {
       <LoginScreen
         onAuthenticated={(user) => {
           setCurrentUser(user);
-          setActiveTab(user.role === 'OPERATOR' ? 'booking' : 'dashboard');
+          setActiveTab('dashboard');
         }}
       />
     );
@@ -228,7 +229,9 @@ export default function Home() {
 
   const effectiveTab =
     currentUser.role === 'OPERATOR'
-      ? 'booking'
+      ? activeTab === 'booking'
+        ? 'booking'
+        : 'dashboard'
       : activeTab === 'cinema-plots' || activeTab === 'audit'
       ? 'dashboard'
       : currentUser.role === 'MANAGER' &&
@@ -270,15 +273,18 @@ export default function Home() {
     return created;
   };
 
-  const handleRenewSubscription = async (subId: string) => {
+  const handleRenewSubscription = async (subId: string, input: RenewSubscriptionInput) => {
     try {
-      const res = await apiClient.renewSubscription(subId);
+      const res = await apiClient.renewSubscription(subId, input);
       await refreshCurrentScope();
       if (res.bill) {
         setActiveBillModal(res.bill);
       }
     } catch (err) {
-      showError(err, 'Failed to renew subscription.');
+      if (err instanceof ApiError && err.status === 401) {
+        setCurrentUser(null);
+      }
+      throw err;
     }
   };
 
@@ -294,7 +300,10 @@ export default function Home() {
 
   const handleLogReminder = async (subId: string) => {
     try {
-      await apiClient.logSubscriptionReminder(subId);
+      const { subscription } = await apiClient.logSubscriptionReminder(subId);
+      setSubscriptions((prev) =>
+        prev.map((s) => (s.id === subscription.id ? subscription : s))
+      );
     } catch {
       // Non-blocking audit stamp
     }
@@ -463,7 +472,7 @@ export default function Home() {
   const handleTabChange = (tab: string) => {
     // [DISABLED FOR NOW: Plot Map & Field Audit tabs]
     if (tab === 'cinema-plots' || tab === 'audit') return;
-    if (currentUser.role === 'OPERATOR' && tab !== 'booking') return;
+    if (currentUser.role === 'OPERATOR' && tab !== 'booking' && tab !== 'dashboard') return;
     if (
       currentUser.role === 'MANAGER' &&
       (tab === 'packages' || tab === 'staff' || tab === 'branches')
@@ -539,7 +548,7 @@ export default function Home() {
             </div>
           ) : (
             <>
-              {effectiveTab === 'dashboard' && currentUser.role !== 'OPERATOR' && (
+              {effectiveTab === 'dashboard' && (
                 <Dashboard
                   bookings={filteredBookings}
                   bills={bills}
@@ -550,6 +559,7 @@ export default function Home() {
                   setActiveTab={handleTabChange}
                   onNavigateSubscriptions={handleNavigateSubscriptions}
                   onViewBill={(bill) => setActiveBillModal(bill)}
+                  onLogReminder={handleLogReminder}
                   onSelectLocationFromDashboard={(locId) => {
                     if (isAdminRole(currentUser.role)) {
                       setSelectedLocationFilter(locId);
@@ -597,8 +607,11 @@ export default function Home() {
                 <NamePlateSubscriptions
                   key={subscriptionFilter}
                   subscriptions={filteredSubscriptions}
+                  services={services}
+                  bills={bills}
                   onRenew={handleRenewSubscription}
                   onLogReminder={handleLogReminder}
+                  onViewBill={(bill) => setActiveBillModal(bill)}
                   initialFilterPeriod={subscriptionFilter}
                   globalSearchTerm={searchTerm}
                 />

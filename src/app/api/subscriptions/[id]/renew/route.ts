@@ -5,14 +5,17 @@ import { MANAGER_AND_ABOVE_ROLES, requireAuth } from '@/lib/server/auth';
 import { isAdminRole } from '@/lib/types';
 import {
   HttpError,
-  addYearsIsoDate,
+  addMonthsIsoDate,
   assertSameOrigin,
   enforceRateLimit,
+  formatDurationLabel,
   getTodayIsoDate,
   handleApiError,
   jsonNoStore,
+  parseJsonBody,
   serializeSubscription,
 } from '@/lib/server/security';
+import { renewSubscriptionSchema } from '@/lib/server/validators';
 import { createBillInTransaction, serializeBill } from '@/lib/server/billing';
 
 export async function POST(
@@ -24,6 +27,7 @@ export async function POST(
     enforceRateLimit(request, 'subscriptions:renew', 30, 60_000);
     const user = await requireAuth(request, { roles: MANAGER_AND_ABOVE_ROLES });
     const { id } = await context.params;
+    const input = await parseJsonBody(request, renewSubscriptionSchema);
 
     const result = await prisma.$transaction(async (tx) => {
       const sub = await tx.namePlateSubscription.findUnique({
@@ -42,24 +46,48 @@ export async function POST(
         );
       }
 
-      // Look up authoritative annual Name Plate renewal fee from DB
+      // Look up active Name Plate service item for catalog reference & tariff comparison
       const namePlateSrv = await tx.serviceItem.findFirst({
         where: { category: 'NAME_PLATE', active: true },
         orderBy: { createdAt: 'asc' },
       });
-      const renewalAmount = namePlateSrv?.price ?? 5000;
-      const itemName = namePlateSrv?.name || '1-Year Pet Name Plate Subscription Renewal';
+      const standardAnnualFee = namePlateSrv?.price ?? 5000;
+      const standardProRated = Math.round((standardAnnualFee * input.durationMonths) / 12);
+      const durationLabel = formatDurationLabel(input.durationMonths);
+
+      const subtotal = input.billedAmount;
+      const discountAmount = input.discountAmount;
+      const netPayable = subtotal - discountAmount;
 
       const todayStr = getTodayIsoDate();
       // Extend from whichever is later: today or current expiry date
       const baseDate = sub.expiryDate > todayStr ? sub.expiryDate : todayStr;
-      const newExpiryDate = addYearsIsoDate(baseDate, 1);
+      const newExpiryDate = addMonthsIsoDate(baseDate, input.durationMonths);
+
+      const cleanRef = input.paymentReference.trim();
+      const cleanRemarks = input.notes.trim();
+
+      const noteParts: string[] = [
+        `Renewal Period: ${durationLabel} (${baseDate} to ${newExpiryDate})`,
+      ];
+      if (cleanRef) {
+        noteParts.push(`Payment Ref: ${cleanRef}`);
+      }
+      if (netPayable !== standardProRated) {
+        noteParts.push(
+          `Custom Tariff (Standard: Rs.${standardProRated.toLocaleString('en-IN')})`
+        );
+      }
+      if (cleanRemarks) {
+        noteParts.push(`Note: ${cleanRemarks}`);
+      }
+      const billNotes = noteParts.join(' • ').slice(0, 600);
 
       const updatedSub = await tx.namePlateSubscription.update({
         where: { id: sub.id },
         data: {
           expiryDate: newExpiryDate,
-          amountPaid: sub.amountPaid + renewalAmount,
+          amountPaid: sub.amountPaid + netPayable,
           status: 'RENEWED_TODAY',
           lastRenewedAt: new Date(),
         },
@@ -70,7 +98,14 @@ export async function POST(
           id: `RNW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
           subscriptionId: sub.id,
           locationId: sub.locationId,
-          amountPaid: renewalAmount,
+          durationMonths: input.durationMonths,
+          listAmount: subtotal,
+          discountAmount,
+          amountPaid: netPayable,
+          paymentMethod: input.paymentMethod,
+          paymentReference: cleanRef || null,
+          paymentDate: input.paymentDate,
+          notes: cleanRemarks || null,
           previousExpiryDate: sub.expiryDate,
           newExpiryDate,
           renewedByUserId: user.uid,
@@ -78,7 +113,7 @@ export async function POST(
         },
       });
 
-      // Automatically generate official sequential Bill cum Receipt for the renewal payment
+      // Automatically generate official sequential Bill cum Receipt with verified payment details
       const renewalBill = await createBillInTransaction(tx, {
         sourceType: 'RENEWAL',
         location: {
@@ -104,20 +139,20 @@ export async function POST(
         lineItems: [
           {
             serviceId: namePlateSrv?.id ?? 'SRV-102',
-            itemName: `${itemName} (Valid till ${newExpiryDate})`,
+            itemName: `Pet Name Plate Renewal — ${durationLabel} (Valid till ${newExpiryDate})`,
             itemCategory: 'NAME_PLATE',
             quantity: 1,
-            unitPrice: renewalAmount,
+            unitPrice: subtotal,
           },
         ],
-        subtotal: renewalAmount,
-        discountAmount: 0,
-        totalAmount: renewalAmount,
-        paymentMethod: 'ONLINE_UPI',
-        billDate: todayStr,
+        subtotal,
+        discountAmount,
+        totalAmount: netPayable,
+        paymentMethod: input.paymentMethod,
+        billDate: input.paymentDate,
         issuedByUserId: user.uid,
         issuedByStaff: user.displayName,
-        notes: `Annual Name Plate Renewal extended from ${sub.expiryDate} to ${newExpiryDate}`,
+        notes: billNotes,
       });
 
       return { updatedSub, renewalBill };
