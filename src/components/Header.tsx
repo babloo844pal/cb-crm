@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   UserPlus,
   Receipt,
+  FileSpreadsheet,
   // [DISABLED FOR NOW: Plot Map & Field Audit]
   // Tv,
   Tag,
@@ -82,6 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
       // [DISABLED FOR NOW: Plot Map & Field Audit]
       // { id: 'cinema-plots', label: 'Plot Map', icon: Tv },
       { id: 'subscriptions', label: 'Subscriptions', icon: Tag, badge: expiringCount },
+      { id: 'import', label: 'Import Data', icon: FileSpreadsheet },
       // { id: 'audit', label: 'Field Audit', icon: ShieldCheck },
     ];
 

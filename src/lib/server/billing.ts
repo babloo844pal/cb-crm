@@ -148,6 +148,7 @@ export interface CreateBillParams {
   totalAmount: number;
   paymentMethod: 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
   billDate: string;
+  issuedAt?: Date;
   issuedByUserId?: string | null;
   issuedByStaff: string;
   notes?: string | null;
@@ -199,7 +200,12 @@ export async function createBillInTransaction(
   tx: Prisma.TransactionClient,
   params: CreateBillParams
 ): Promise<PrismaBillWithItems> {
-  const fy = getIndianFinancialYear();
+  const parsedBillDate = /^\d{4}-\d{2}-\d{2}$/.test(params.billDate)
+    ? new Date(`${params.billDate}T00:00:00.000Z`)
+    : new Date();
+  const fy = getIndianFinancialYear(
+    Number.isNaN(parsedBillDate.getTime()) ? new Date() : parsedBillDate
+  );
   const billNumber = await allocateSequentialBillNumber(
     tx,
     params.location.id,
@@ -245,6 +251,7 @@ export async function createBillInTransaction(
       amountInWords,
       paymentMethod: params.paymentMethod,
       billDate: params.billDate,
+      ...(params.issuedAt ? { issuedAt: params.issuedAt } : {}),
       issuedByUserId: params.issuedByUserId ?? null,
       issuedByStaff: params.issuedByStaff,
       notes: params.notes ?? null,

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   UserPlus,
   Receipt,
+  FileSpreadsheet,
   // [DISABLED FOR NOW: Plot Map & Field Audit]
   // Tv,
   Tag,
@@ -80,6 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'booking', label: 'New Customer Booking', icon: UserPlus },
+        { id: 'import', label: 'Import Past Data', icon: FileSpreadsheet },
         // [DISABLED FOR NOW: Plot Map hidden until physical plot layout is introduced]
         // { id: 'cinema-plots', label: 'Plot Map', icon: Tv, highlight: true },
       ],

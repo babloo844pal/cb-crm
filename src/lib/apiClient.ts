@@ -5,6 +5,8 @@ import type {
   BillsAccountingResponse,
   ComboPackage,
   CustomerBooking,
+  ImportCommitResponse,
+  ImportValidationResponse,
   Location,
   NamePlateSubscription,
   PublicBillRecord,
@@ -363,5 +365,55 @@ export const apiClient = {
       `/api/staff/${encodeURIComponent(uid)}`,
       { method: 'DELETE' }
     );
+  },
+
+  async previewExcelImport(file: File): Promise<ImportValidationResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('mode', 'preview');
+
+    const response = await fetch('/api/import/bookings', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        typeof payload.error === 'string'
+          ? payload.error
+          : `Validation failed with status ${response.status}`,
+        typeof payload.code === 'string' ? payload.code : 'IMPORT_PREVIEW_FAILED'
+      );
+    }
+    return payload as ImportValidationResponse;
+  },
+
+  async commitExcelImport(
+    file: File,
+    options?: { skipErrors?: boolean }
+  ): Promise<ImportCommitResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('mode', 'commit');
+    formData.append('skipErrors', options?.skipErrors ? 'true' : 'false');
+
+    const response = await fetch('/api/import/bookings', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        typeof payload.error === 'string'
+          ? payload.error
+          : `Import sync failed with status ${response.status}`,
+        typeof payload.code === 'string' ? payload.code : 'IMPORT_COMMIT_FAILED'
+      );
+    }
+    return payload as ImportCommitResponse;
   },
 };

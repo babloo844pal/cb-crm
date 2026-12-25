@@ -39,6 +39,7 @@ import { StaffManager } from '../components/StaffManager';
 import { BranchLocationAdmin } from '../components/BranchLocationAdmin';
 import { BillingRegister } from '../components/BillingRegister';
 import { BillFullScreenModal } from '../components/BillFullScreenModal';
+import { ExcelBulkImport } from '../components/ExcelBulkImport';
 
 const EMPTY_STATS: RevenueStats = {
   todayCollection: 0,
@@ -589,6 +590,15 @@ export default function Home() {
                   activeLocationId={activeLocationId}
                   onViewBill={(bill) => setActiveBillModal(bill)}
                   onBillsChanged={() => void refreshCurrentScope()}
+                />
+              )}
+
+              {effectiveTab === 'import' && currentUser.role !== 'OPERATOR' && (
+                <ExcelBulkImport
+                  currentUser={currentUser}
+                  locations={locations}
+                  onImportComplete={refreshCurrentScope}
+                  setActiveTab={handleTabChange}
                 />
               )}
 

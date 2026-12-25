@@ -298,3 +298,69 @@ export interface BillsAccountingResponse {
   locationWise: LocationWiseAccountingRow[];
   serviceWise: ServiceWiseAccountingRow[];
 }
+
+export type ImportRowStatus = 'VALID' | 'DUPLICATE' | 'ERROR';
+
+export interface ImportPreviewRow {
+  rowNumber: number;
+  status: ImportRowStatus;
+  errors: string[];
+  warnings: string[];
+  bookingDate: string;
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  serviceType: ServiceType;
+  customerName: string;
+  customerPhone: string;
+  petName: string;
+  petType: 'Dog' | 'Cat' | 'Bird' | 'Other';
+  packageLabel: string;
+  hasNamePlate: boolean;
+  namePlateExpiryDate?: string;
+  existingTagSerial?: string;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  address: string;
+  oldReceiptRef?: string;
+  notes?: string;
+}
+
+export interface ImportValidationResponse {
+  mode: 'preview';
+  fileName: string;
+  summary: {
+    totalRows: number;
+    validRows: number;
+    duplicateRows: number;
+    errorRows: number;
+    namePlatesCount: number;
+    totalAmount: number;
+  };
+  rows: ImportPreviewRow[];
+}
+
+export interface ImportCommitResponse {
+  mode: 'commit';
+  fileName: string;
+  summary: {
+    totalRows: number;
+    importedCount: number;
+    subscriptionsCreated: number;
+    billsGenerated: number;
+    duplicatesSkipped: number;
+    errorsSkipped: number;
+    totalAmountImported: number;
+  };
+  importedRecords: {
+    rowNumber: number;
+    billNumber: string;
+    customerName: string;
+    petName: string;
+    bookingDate: string;
+    totalAmount: number;
+    tagSerial?: string;
+    expiryDate?: string;
+  }[];
+  skippedRows: ImportPreviewRow[];
+}
