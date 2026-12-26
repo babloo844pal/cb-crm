@@ -5,11 +5,13 @@ import { AlertCircle, Loader2, X } from 'lucide-react';
 import {
   BillRecord,
   CustomerBooking,
+  LeadRecord,
   NamePlateSubscription,
   // [DISABLED FOR NOW: Field Audit]
   // AuditLog,
   Location,
   AppUser,
+  SeoNumberRecord,
   ServiceItem,
   ComboPackage,
   RenewSubscriptionInput,
@@ -40,6 +42,7 @@ import { BranchLocationAdmin } from '../components/BranchLocationAdmin';
 import { BillingRegister } from '../components/BillingRegister';
 import { BillFullScreenModal } from '../components/BillFullScreenModal';
 import { ExcelBulkImport } from '../components/ExcelBulkImport';
+import { VoiceLeadsHub } from '../components/VoiceLeadsHub';
 
 const EMPTY_STATS: RevenueStats = {
   todayCollection: 0,
@@ -70,6 +73,8 @@ export default function Home() {
   const [bills, setBills] = useState<BillRecord[]>([]);
   const [activeBillModal, setActiveBillModal] = useState<BillRecord | null>(null);
   const [subscriptions, setSubscriptions] = useState<NamePlateSubscription[]>([]);
+  const [seoNumbers, setSeoNumbers] = useState<SeoNumberRecord[]>([]);
+  const [leads, setLeads] = useState<LeadRecord[]>([]);
   // [DISABLED FOR NOW: Field Audit]
   // const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [stats, setStats] = useState<RevenueStats>(EMPTY_STATS);
@@ -81,6 +86,7 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [subscriptionFilter, setSubscriptionFilter] = useState<SubscriptionFilterPeriod>('ALL');
   const [pendingRenewalSub, setPendingRenewalSub] = useState<NamePlateSubscription | null>(null);
+  const [pendingLeadToConvert, setPendingLeadToConvert] = useState<LeadRecord | null>(null);
 
   const showError = (err: unknown, fallback: string) => {
     if (err instanceof ApiError && err.status === 401) {
@@ -101,6 +107,8 @@ export default function Home() {
       setBookings(data.bookings);
       setBills(data.bills || []);
       setSubscriptions(data.subscriptions);
+      setSeoNumbers(data.seoNumbers || []);
+      setLeads(data.leads || []);
       // [DISABLED FOR NOW: Field Audit]
       // setAuditLogs(data.auditLogs);
       setUsers(data.users);
@@ -165,6 +173,8 @@ export default function Home() {
         setBookings(data.bookings);
         setBills(data.bills || []);
         setSubscriptions(data.subscriptions);
+        setSeoNumbers(data.seoNumbers || []);
+        setLeads(data.leads || []);
         // [DISABLED FOR NOW: Field Audit]
         // setAuditLogs(data.auditLogs);
         setUsers(data.users);
@@ -198,7 +208,10 @@ export default function Home() {
       setBills([]);
       setActiveBillModal(null);
       setPendingRenewalSub(null);
+      setPendingLeadToConvert(null);
       setSubscriptions([]);
+      setSeoNumbers([]);
+      setLeads([]);
       // [DISABLED FOR NOW: Field Audit]
       // setAuditLogs([]);
       setUsers([]);
@@ -267,11 +280,24 @@ export default function Home() {
 
   const expiringCount = filteredSubscriptions.filter((s) => s.daysUntilExpiry <= 30).length;
 
+  const filteredLeads = leads.filter(
+    (l) => activeLocationId === 'ALL' || l.locationId === activeLocationId
+  );
+  const filteredSeoNumbers = seoNumbers.filter(
+    (s) => activeLocationId === 'ALL' || s.locationId === activeLocationId
+  );
+  const urgentLeadsCount = filteredLeads.filter(
+    (l) =>
+      l.status === 'ESCALATED' ||
+      (l.visitMode === 'AMBULANCE_REQUIRED' && l.status !== 'BOOKED' && l.status !== 'LOST')
+  ).length;
+
   // Live API Mutation Handlers
   const refreshCurrentScope = () => fetchBootstrapData(activeLocationId);
 
   const handleCreateBooking = async (input: CreateBookingInput) => {
     const created = await apiClient.createBooking(input);
+    setPendingLeadToConvert(null);
     await refreshCurrentScope();
     return created;
   };
@@ -293,7 +319,14 @@ export default function Home() {
   };
 
   const handleStartRenewalOnBillingScreen = (sub: NamePlateSubscription) => {
+    setPendingLeadToConvert(null);
     setPendingRenewalSub(sub);
+    setActiveTab('booking');
+  };
+
+  const handleConvertLeadToBooking = (lead: LeadRecord) => {
+    setPendingRenewalSub(null);
+    setPendingLeadToConvert(lead);
     setActiveTab('booking');
   };
 
@@ -490,6 +523,7 @@ export default function Home() {
     }
     if (tab !== 'booking') {
       setPendingRenewalSub(null);
+      setPendingLeadToConvert(null);
     }
     if (tab === 'subscriptions' && activeTab !== 'subscriptions') {
       setSubscriptionFilter('ALL');
@@ -512,6 +546,7 @@ export default function Home() {
         selectedLocationFilter={selectedLocationFilter}
         setSelectedLocationFilter={setSelectedLocationFilter}
         expiringCount={expiringCount}
+        urgentLeadsCount={urgentLeadsCount}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
       />
@@ -527,6 +562,7 @@ export default function Home() {
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           expiringCount={expiringCount}
+          urgentLeadsCount={urgentLeadsCount}
           mobileMenuOpen={mobileMenuOpen}
           setMobileMenuOpen={setMobileMenuOpen}
           onSignOut={handleSignOut}
@@ -581,13 +617,56 @@ export default function Home() {
                 />
               )}
 
+              {effectiveTab === 'leads' && currentUser.role !== 'OPERATOR' && (
+                <VoiceLeadsHub
+                  currentUser={currentUser}
+                  locations={locations}
+                  services={services}
+                  seoNumbers={filteredSeoNumbers}
+                  leads={filteredLeads}
+                  onConvertLeadToBooking={handleConvertLeadToBooking}
+                  onCreateLead={async (input) => {
+                    await apiClient.createLead(input);
+                    await refreshCurrentScope();
+                  }}
+                  onSimulateWebhook={async (input) => {
+                    await apiClient.simulateVoiceWebhook(input);
+                    await refreshCurrentScope();
+                  }}
+                  onUpdateLead={async (id, input) => {
+                    const { lead } = await apiClient.updateLead(id, input);
+                    setLeads((prev) => prev.map((l) => (l.id === lead.id ? lead : l)));
+                  }}
+                  onCreateSeoNumber={async (input) => {
+                    const { seoNumber } = await apiClient.createSeoNumber(input);
+                    setSeoNumbers((prev) => [...prev, seoNumber]);
+                  }}
+                  onUpdateSeoNumber={async (id, input) => {
+                    const { seoNumber } = await apiClient.updateSeoNumber(id, input);
+                    setSeoNumbers((prev) => prev.map((s) => (s.id === seoNumber.id ? seoNumber : s)));
+                  }}
+                  onDeleteSeoNumber={async (id) => {
+                    await apiClient.deleteSeoNumber(id);
+                    setSeoNumbers((prev) => prev.filter((s) => s.id !== id));
+                  }}
+                />
+              )}
+
               {effectiveTab === 'booking' && locations.length > 0 && (
                 <CustomerBookingForm
-                  key={pendingRenewalSub ? `renew-${pendingRenewalSub.id}` : 'new-booking'}
+                  key={
+                    pendingRenewalSub
+                      ? `renew-${pendingRenewalSub.id}`
+                      : pendingLeadToConvert
+                      ? `lead-${pendingLeadToConvert.id}`
+                      : 'new-booking'
+                  }
                   onCreateBooking={handleCreateBooking}
                   onRenewSubscription={handleRenewSubscription}
                   renewalSubscription={pendingRenewalSub}
                   onCancelRenewal={() => setPendingRenewalSub(null)}
+                  leadToConvert={pendingLeadToConvert}
+                  onCancelLeadConvert={() => setPendingLeadToConvert(null)}
                   onOpenBill={(bill) => setActiveBillModal(bill)}
                   existingBookings={bookings}
                   bills={bills}

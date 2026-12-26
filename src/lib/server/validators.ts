@@ -144,6 +144,7 @@ export const createBookingSchema = z
     }),
     cremationDisposition: z.string().trim().max(200).optional(),
     cremationWitness: z.boolean().optional(),
+    leadId: z.string().trim().min(1).max(64).optional(),
     notes: z.string().trim().max(600).optional(),
   })
   .strict()
@@ -309,3 +310,192 @@ export const renewSubscriptionSchema = z
       });
     }
   });
+
+const optionalUrlSchema = z
+  .string()
+  .trim()
+  .max(512)
+  .refine((v) => v === '' || /^https?:\/\//i.test(v), 'Must be a valid http(s) URL')
+  .optional()
+  .default('');
+
+export const voiceRoutingModeSchema = z.enum([
+  'OWNER_GREETING_WHATSAPP',
+  'AI_VOICE_HYBRID',
+  'DIRECT_MANAGER',
+]);
+
+export const leadStatusSchema = z.enum([
+  'NEW',
+  'AI_HANDLED',
+  'ESCALATED',
+  'AMBULANCE_DISPATCHED',
+  'FOLLOW_UP',
+  'BOOKED',
+  'LOST',
+]);
+
+export const leadVisitModeSchema = z.enum([
+  'INQUIRY_ONLY',
+  'SELF_VISIT',
+  'AMBULANCE_REQUIRED',
+]);
+
+export const callSentimentSchema = z.enum(['CALM', 'DISTRESSED', 'DISSATISFIED']);
+
+export const callOutcomeSchema = z.enum([
+  'AI_COMPLETED',
+  'TRANSFERRED_HUMAN',
+  'MISSED_RECOVERED',
+  'ABANDONED',
+  'MANUAL_LOG',
+]);
+
+export const createSeoNumberSchema = z
+  .object({
+    label: z.string().trim().min(2).max(120),
+    seoSource: z.string().trim().min(2).max(120),
+    publishedPhone: z.string().trim().regex(phoneRegex, 'Invalid published SEO phone number'),
+    virtualDid: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid virtual DID number')
+      .optional()
+      .or(z.literal('')),
+    locationId: z.string().trim().min(1).max(64),
+    siteMapUrl: optionalUrlSchema,
+    managerEscalationPhone: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid manager escalation phone number'),
+    ambulanceDispatchPhone: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid ambulance dispatch phone number')
+      .optional()
+      .or(z.literal('')),
+    voiceMode: voiceRoutingModeSchema.optional().default('OWNER_GREETING_WHATSAPP'),
+    active: z.boolean().optional().default(true),
+  })
+  .strict();
+
+export const updateSeoNumberSchema = z
+  .object({
+    label: z.string().trim().min(2).max(120).optional(),
+    seoSource: z.string().trim().min(2).max(120).optional(),
+    publishedPhone: z.string().trim().regex(phoneRegex, 'Invalid published SEO phone number').optional(),
+    virtualDid: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid virtual DID number')
+      .optional()
+      .or(z.literal(''))
+      .nullable(),
+    locationId: z.string().trim().min(1).max(64).optional(),
+    siteMapUrl: optionalUrlSchema.nullable(),
+    managerEscalationPhone: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid manager escalation phone number')
+      .optional(),
+    ambulanceDispatchPhone: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid ambulance dispatch phone number')
+      .optional()
+      .or(z.literal(''))
+      .nullable(),
+    voiceMode: voiceRoutingModeSchema.optional(),
+    active: z.boolean().optional(),
+  })
+  .strict();
+
+export const createLeadSchema = z
+  .object({
+    locationId: z.string().trim().min(1).max(64).optional(),
+    seoNumberId: z.string().trim().min(1).max(64).optional().or(z.literal('')),
+    callerPhone: z.string().trim().regex(phoneRegex, 'Invalid caller phone number'),
+    whatsappNumber: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Invalid WhatsApp number')
+      .optional()
+      .or(z.literal('')),
+    customerName: z.string().trim().max(160).optional().default(''),
+    petName: z.string().trim().max(120).optional().default(''),
+    petType: z.enum(['Dog', 'Cat', 'Bird', 'Other']).optional(),
+    serviceInterest: serviceTypeSchema.optional(),
+    visitMode: leadVisitModeSchema.optional().default('INQUIRY_ONLY'),
+    languageDetected: z.string().trim().min(2).max(32).optional().default('Hinglish'),
+    quotedAmount: z.coerce.number().int().min(0).max(10_000_000).optional(),
+    pickupAddress: z.string().trim().max(500).optional().default(''),
+    pickupLatitude: z.coerce.number().min(-90).max(90).optional(),
+    pickupLongitude: z.coerce.number().min(-180).max(180).optional(),
+    pickupMapUrl: optionalUrlSchema,
+    sentiment: callSentimentSchema.optional().default('CALM'),
+    escalatedToHuman: z.boolean().optional().default(false),
+    escalationReason: z.string().trim().max(300).optional().default(''),
+    outcome: callOutcomeSchema.optional().default('MANUAL_LOG'),
+    durationSeconds: z.coerce.number().int().min(0).max(14_400).optional().default(0),
+    recordingUrl: optionalUrlSchema,
+    aiSummary: z.string().trim().max(2000).optional().default(''),
+    transcript: z.string().trim().max(12000).optional().default(''),
+    notes: z.string().trim().max(600).optional().default(''),
+  })
+  .strict();
+
+export const updateLeadSchema = z
+  .object({
+    customerName: z.string().trim().max(160).optional(),
+    petName: z.string().trim().max(120).optional(),
+    petType: z.enum(['Dog', 'Cat', 'Bird', 'Other']).nullable().optional(),
+    serviceInterest: serviceTypeSchema.nullable().optional(),
+    visitMode: leadVisitModeSchema.optional(),
+    quotedAmount: z.coerce.number().int().min(0).max(10_000_000).nullable().optional(),
+    pickupAddress: z.string().trim().max(500).optional(),
+    pickupLatitude: z.coerce.number().min(-90).max(90).nullable().optional(),
+    pickupLongitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    pickupMapUrl: optionalUrlSchema.nullable(),
+    status: leadStatusSchema.optional(),
+    escalatedToHuman: z.boolean().optional(),
+    escalationReason: z.string().trim().max(300).optional(),
+    markSitePinSent: z.boolean().optional(),
+    markAmbulanceDispatched: z.boolean().optional(),
+    notes: z.string().trim().max(600).optional(),
+  })
+  .strict();
+
+export const voiceWebhookEventSchema = z
+  .object({
+    eventType: z.enum([
+      'CALL_STARTED',
+      'CALL_COMPLETED',
+      'HUMAN_ESCALATED',
+      'AMBULANCE_PIN_RECEIVED',
+      'WHATSAPP_SENT',
+    ]),
+    externalCallId: z.string().trim().min(2).max(128).optional(),
+    callerPhone: z.string().trim().regex(phoneRegex, 'Invalid callerPhone'),
+    dialedNumber: z.string().trim().max(32).optional(),
+    locationId: z.string().trim().max(64).optional(),
+    customerName: z.string().trim().max(160).optional(),
+    petName: z.string().trim().max(120).optional(),
+    petType: z.enum(['Dog', 'Cat', 'Bird', 'Other']).optional(),
+    serviceInterest: serviceTypeSchema.optional(),
+    visitMode: leadVisitModeSchema.optional(),
+    languageDetected: z.string().trim().max(32).optional(),
+    quotedAmount: z.coerce.number().int().min(0).max(10_000_000).optional(),
+    pickupAddress: z.string().trim().max(500).optional(),
+    pickupLatitude: z.coerce.number().min(-90).max(90).optional(),
+    pickupLongitude: z.coerce.number().min(-180).max(180).optional(),
+    pickupMapUrl: optionalUrlSchema,
+    durationSeconds: z.coerce.number().int().min(0).max(14_400).optional(),
+    outcome: callOutcomeSchema.optional(),
+    sentiment: callSentimentSchema.optional(),
+    escalatedToHuman: z.boolean().optional(),
+    escalationReason: z.string().trim().max(300).optional(),
+    recordingUrl: optionalUrlSchema,
+    aiSummary: z.string().trim().max(2000).optional(),
+    transcript: z.string().trim().max(12000).optional(),
+  })
+  .strict();

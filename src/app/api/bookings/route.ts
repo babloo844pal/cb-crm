@@ -366,6 +366,24 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // If this booking originated from a Voice AI / SEO Lead, mark Lead as BOOKED atomically
+      if (input.leadId) {
+        const targetLead = await tx.lead.findUnique({ where: { id: input.leadId } });
+        if (targetLead && targetLead.locationId === location.id) {
+          await tx.lead.update({
+            where: { id: targetLead.id },
+            data: {
+              status: 'BOOKED',
+              convertedBookingId: createdBooking.id,
+              customerName: input.customerName,
+              petName: input.petName,
+              petType: input.petType,
+              serviceInterest: input.serviceType,
+            },
+          });
+        }
+      }
+
       return { createdBooking, createdSubscription, linkedBill };
     });
 

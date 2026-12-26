@@ -172,6 +172,56 @@ async function main() {
     });
   }
 
+  const seoNumbers = [
+    {
+      id: 'SEO-SOUTH-01',
+      label: 'South Delhi SEO Line (HQ)',
+      seoSource: 'Google Business Profile — South',
+      publishedPhone: '+91 98765 00001',
+      virtualDid: null,
+      locationId: 'LOC-1',
+      siteMapUrl: 'https://maps.google.com/?q=28.5245,77.1855',
+      managerEscalationPhone: '+91 98765 00001',
+      ambulanceDispatchPhone: '+91 98765 00011',
+      voiceMode: 'OWNER_GREETING_WHATSAPP',
+      active: true,
+    },
+    {
+      id: 'SEO-NORTH-01',
+      label: 'North Park SEO Line',
+      seoSource: 'Google Business Profile — North',
+      publishedPhone: '+91 98765 00002',
+      virtualDid: null,
+      locationId: 'LOC-2',
+      siteMapUrl: 'https://maps.google.com/?q=28.7041,77.1025',
+      managerEscalationPhone: '+91 98765 00002',
+      ambulanceDispatchPhone: '+91 98765 00022',
+      voiceMode: 'OWNER_GREETING_WHATSAPP',
+      active: true,
+    },
+    {
+      id: 'SEO-EAST-01',
+      label: 'East Crematorium SEO Line',
+      seoSource: 'Website & Google Search — East',
+      publishedPhone: '+91 98765 00003',
+      virtualDid: null,
+      locationId: 'LOC-3',
+      siteMapUrl: 'https://maps.google.com/?q=28.6279,77.2786',
+      managerEscalationPhone: '+91 98765 00003',
+      ambulanceDispatchPhone: '+91 98765 00033',
+      voiceMode: 'AI_VOICE_HYBRID',
+      active: true,
+    },
+  ];
+
+  for (const seo of seoNumbers) {
+    await prisma.seoNumber.upsert({
+      where: { id: seo.id },
+      update: {},
+      create: seo,
+    });
+  }
+
   const adminEmail = (process.env.BOOTSTRAP_ADMIN_EMAIL || 'krydacloud@gmail.com')
     .trim()
     .toLowerCase();

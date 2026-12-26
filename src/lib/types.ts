@@ -364,3 +364,92 @@ export interface ImportCommitResponse {
   }[];
   skippedRows: ImportPreviewRow[];
 }
+
+export type VoiceRoutingMode = 'OWNER_GREETING_WHATSAPP' | 'AI_VOICE_HYBRID' | 'DIRECT_MANAGER';
+export type LeadStatus =
+  | 'NEW'
+  | 'AI_HANDLED'
+  | 'ESCALATED'
+  | 'AMBULANCE_DISPATCHED'
+  | 'FOLLOW_UP'
+  | 'BOOKED'
+  | 'LOST';
+export type LeadVisitMode = 'INQUIRY_ONLY' | 'SELF_VISIT' | 'AMBULANCE_REQUIRED';
+export type CallSentiment = 'CALM' | 'DISTRESSED' | 'DISSATISFIED';
+export type CallOutcome =
+  | 'AI_COMPLETED'
+  | 'TRANSFERRED_HUMAN'
+  | 'MISSED_RECOVERED'
+  | 'ABANDONED'
+  | 'MANUAL_LOG';
+
+export interface SeoNumberRecord {
+  id: string;
+  label: string;
+  seoSource: string;
+  publishedPhone: string;
+  virtualDid?: string;
+  locationId: string;
+  locationName?: string;
+  locationCode?: string;
+  siteMapUrl?: string;
+  managerEscalationPhone: string;
+  ambulanceDispatchPhone?: string;
+  voiceMode: VoiceRoutingMode;
+  active: boolean;
+}
+
+export interface CallLogRecord {
+  id: string;
+  externalCallId?: string;
+  leadId: string;
+  locationId: string;
+  seoNumberId?: string;
+  callerPhone: string;
+  dialedNumber?: string;
+  durationSeconds: number;
+  languageDetected: string;
+  outcome: CallOutcome;
+  sentiment: CallSentiment;
+  escalatedToHuman: boolean;
+  escalationReason?: string;
+  recordingUrl?: string;
+  aiSummary?: string;
+  transcript?: string;
+  startedAt: string;
+  endedAt?: string;
+}
+
+export interface LeadRecord {
+  id: string;
+  locationId: string;
+  locationName: string;
+  seoNumberId?: string;
+  seoSourceLabel: string;
+  dialedNumber?: string;
+  callerPhone: string;
+  whatsappNumber: string;
+  customerName?: string;
+  petName?: string;
+  petType?: 'Dog' | 'Cat' | 'Bird' | 'Other';
+  serviceInterest?: ServiceType;
+  visitMode: LeadVisitMode;
+  languageDetected: string;
+  quotedAmount?: number;
+  pickupAddress?: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
+  pickupMapUrl?: string;
+  ambulanceDispatchedAt?: string;
+  sitePinSentAt?: string;
+  sentiment: CallSentiment;
+  escalatedToHuman: boolean;
+  escalationReason?: string;
+  status: LeadStatus;
+  aiSummary?: string;
+  notes?: string;
+  convertedBookingId?: string;
+  lastCallAt: string;
+  createdAt: string;
+  callLogs?: CallLogRecord[];
+}

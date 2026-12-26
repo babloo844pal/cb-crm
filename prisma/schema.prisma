@@ -83,6 +83,42 @@ enum DeliveryChannel {
   EMAIL
 }
 
+enum VoiceRoutingMode {
+  OWNER_GREETING_WHATSAPP
+  AI_VOICE_HYBRID
+  DIRECT_MANAGER
+}
+
+enum LeadStatus {
+  NEW
+  AI_HANDLED
+  ESCALATED
+  AMBULANCE_DISPATCHED
+  FOLLOW_UP
+  BOOKED
+  LOST
+}
+
+enum LeadVisitMode {
+  INQUIRY_ONLY
+  SELF_VISIT
+  AMBULANCE_REQUIRED
+}
+
+enum CallSentiment {
+  CALM
+  DISTRESSED
+  DISSATISFIED
+}
+
+enum CallOutcome {
+  AI_COMPLETED
+  TRANSFERRED_HUMAN
+  MISSED_RECOVERED
+  ABANDONED
+  MANUAL_LOG
+}
+
 model Location {
   id                String                  @id @db.VarChar(64)
   name              String                  @db.VarChar(160)
@@ -103,6 +139,9 @@ model Location {
   auditLogs         AuditLog[]
   bills             Bill[]
   billSequences     BillSequence[]
+  seoNumbers        SeoNumber[]
+  leads             Lead[]
+  callLogs          CallLog[]
 
   @@map("locations")
 }
@@ -209,6 +248,7 @@ model CustomerBooking {
   createdByUser          User?                  @relation(fields: [createdByUserId], references: [uid], onDelete: SetNull)
   subscription           NamePlateSubscription?
   bills                  Bill[]
+  convertedLead          Lead?
 
   @@index([locationId, createdAt])
   @@index([bookingDate])
@@ -409,4 +449,101 @@ model BillDeliveryLog {
 
   @@index([billId, sentAt])
   @@map("bill_delivery_logs")
+}
+
+model SeoNumber {
+  id                     String           @id @db.VarChar(64)
+  label                  String           @db.VarChar(120)
+  seoSource              String           @db.VarChar(120)
+  publishedPhone         String           @unique @db.VarChar(32)
+  virtualDid             String?          @unique @db.VarChar(32)
+  locationId             String           @db.VarChar(64)
+  siteMapUrl             String?          @db.VarChar(512)
+  managerEscalationPhone String           @db.VarChar(32)
+  ambulanceDispatchPhone String?          @db.VarChar(32)
+  voiceMode              VoiceRoutingMode @default(OWNER_GREETING_WHATSAPP)
+  active                 Boolean          @default(true)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  location               Location         @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  leads                  Lead[]
+  callLogs               CallLog[]
+
+  @@index([locationId, active])
+  @@map("seo_numbers")
+}
+
+model Lead {
+  id                   String           @id @db.VarChar(64)
+  locationId           String           @db.VarChar(64)
+  locationName         String           @db.VarChar(160)
+  seoNumberId          String?          @db.VarChar(64)
+  seoSourceLabel       String           @db.VarChar(120)
+  dialedNumber         String?          @db.VarChar(32)
+  callerPhone          String           @db.VarChar(32)
+  whatsappNumber       String           @db.VarChar(32)
+  customerName         String?          @db.VarChar(160)
+  petName              String?          @db.VarChar(120)
+  petType              PetType?
+  serviceInterest      ServiceType?
+  visitMode            LeadVisitMode    @default(INQUIRY_ONLY)
+  languageDetected     String           @default("Hinglish") @db.VarChar(32)
+  quotedAmount         Int?
+  pickupAddress        String?          @db.VarChar(500)
+  pickupLatitude       Float?
+  pickupLongitude      Float?
+  pickupMapUrl         String?          @db.VarChar(512)
+  ambulanceDispatchedAt DateTime?
+  sitePinSentAt        DateTime?
+  sentiment            CallSentiment    @default(CALM)
+  escalatedToHuman     Boolean          @default(false)
+  escalationReason     String?          @db.VarChar(300)
+  status               LeadStatus       @default(NEW)
+  aiSummary            String?          @db.Text
+  notes                String?          @db.VarChar(600)
+  convertedBookingId   String?          @unique @db.VarChar(64)
+  lastCallAt           DateTime         @default(now())
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  location             Location         @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  seoNumber            SeoNumber?       @relation(fields: [seoNumberId], references: [id], onDelete: SetNull)
+  convertedBooking     CustomerBooking? @relation(fields: [convertedBookingId], references: [id], onDelete: SetNull)
+  callLogs             CallLog[]
+
+  @@index([locationId, status, createdAt])
+  @@index([seoNumberId])
+  @@index([callerPhone])
+  @@map("leads")
+}
+
+model CallLog {
+  id                String        @id @db.VarChar(64)
+  externalCallId    String?       @unique @db.VarChar(128)
+  leadId            String        @db.VarChar(64)
+  locationId        String        @db.VarChar(64)
+  seoNumberId       String?       @db.VarChar(64)
+  callerPhone       String        @db.VarChar(32)
+  dialedNumber      String?       @db.VarChar(32)
+  durationSeconds   Int           @default(0)
+  languageDetected  String        @default("Hinglish") @db.VarChar(32)
+  outcome           CallOutcome   @default(AI_COMPLETED)
+  sentiment         CallSentiment @default(CALM)
+  escalatedToHuman  Boolean       @default(false)
+  escalationReason  String?       @db.VarChar(300)
+  recordingUrl      String?       @db.VarChar(512)
+  aiSummary         String?       @db.Text
+  transcript        String?       @db.Text
+  startedAt         DateTime      @default(now())
+  endedAt           DateTime?
+  createdAt         DateTime      @default(now())
+
+  lead              Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  location          Location      @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  seoNumber         SeoNumber?    @relation(fields: [seoNumberId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, startedAt])
+  @@index([locationId, startedAt])
+  @@map("call_logs")
 }

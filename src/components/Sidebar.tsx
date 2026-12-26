@@ -8,6 +8,7 @@ import {
   UserPlus,
   Receipt,
   FileSpreadsheet,
+  Headphones,
   // [DISABLED FOR NOW: Plot Map & Field Audit]
   // Tv,
   Tag,
@@ -29,6 +30,7 @@ interface SidebarProps {
   selectedLocationFilter: string;
   setSelectedLocationFilter: (locId: string) => void;
   expiringCount: number;
+  urgentLeadsCount?: number;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
 }
@@ -54,6 +56,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedLocationFilter,
   setSelectedLocationFilter,
   expiringCount,
+  urgentLeadsCount = 0,
   mobileMenuOpen,
   setMobileMenuOpen,
 }) => {
@@ -80,6 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'OPERATIONS',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'leads', label: 'Voice AI & Leads', icon: Headphones, badge: urgentLeadsCount, highlight: true },
         { id: 'booking', label: 'New Customer Booking', icon: UserPlus },
         { id: 'import', label: 'Import Past Data', icon: FileSpreadsheet },
         // [DISABLED FOR NOW: Plot Map hidden until physical plot layout is introduced]

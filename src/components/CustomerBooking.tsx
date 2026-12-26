@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import {
   BillRecord,
   CustomerBooking,
+  LeadRecord,
   ServiceItem,
   ComboPackage,
   Location,
@@ -55,6 +56,8 @@ interface CustomerBookingProps {
   onRenewSubscription?: (subId: string, input: RenewSubscriptionInput) => Promise<void>;
   renewalSubscription?: NamePlateSubscription | null;
   onCancelRenewal?: () => void;
+  leadToConvert?: LeadRecord | null;
+  onCancelLeadConvert?: () => void;
   onOpenBill?: (bill: BillRecord) => void;
   existingBookings?: CustomerBooking[];
   bills?: BillRecord[];
@@ -201,6 +204,8 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   onRenewSubscription,
   renewalSubscription = null,
   onCancelRenewal,
+  leadToConvert = null,
+  onCancelLeadConvert,
   onOpenBill,
   existingBookings = [],
   bills = [],
@@ -211,6 +216,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   currentUser,
 }) => {
   const isRenewalMode = Boolean(renewalSubscription);
+  const isLeadConvertMode = !isRenewalMode && Boolean(leadToConvert);
 
   // Look up original booking record when renewing so address, petType, breed & serviceType auto-fill accurately
   const linkedBooking = useMemo(() => {
@@ -224,7 +230,11 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   }, [services]);
 
   const [selectedLocationId, setSelectedLocationId] = useState<string>(
-    renewalSubscription?.locationId || currentUser.assignedLocationId || locations[0]?.id || 'LOC-1'
+    renewalSubscription?.locationId ||
+      leadToConvert?.locationId ||
+      currentUser.assignedLocationId ||
+      locations[0]?.id ||
+      'LOC-1'
   );
   const userLocation =
     locations.find((l) => l.id === selectedLocationId) || locations[0];
@@ -234,9 +244,16 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   const canDoCremation = supportedServices.includes('CREMATION');
   const canDoBoth = canDoBurial && canDoCremation;
 
-  const [serviceType, setServiceType] = useState<ServiceType>(
-    linkedBooking?.serviceType || (canDoBurial ? 'BURIAL' : 'CREMATION')
-  );
+  const initialServiceType: ServiceType =
+    linkedBooking?.serviceType ||
+    (leadToConvert?.serviceInterest &&
+    supportedServices.includes(leadToConvert.serviceInterest)
+      ? leadToConvert.serviceInterest
+      : canDoBurial
+      ? 'BURIAL'
+      : 'CREMATION');
+
+  const [serviceType, setServiceType] = useState<ServiceType>(initialServiceType);
 
   // Cremation-specific Preferences
   const [cremationDisposition, setCremationDisposition] = useState<string>(
@@ -249,19 +266,28 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Customer Form State (Slide 1 — Auto-filled in Renewal Mode)
-  const [customerName, setCustomerName] = useState(renewalSubscription?.customerName || '');
-  const [customerPhone, setCustomerPhone] = useState(renewalSubscription?.customerPhone || '');
-  const [whatsappNumber, setWhatsappNumber] = useState(renewalSubscription?.whatsappNumber || '');
+  // Customer Form State (Slide 1 — Auto-filled in Renewal or Lead Convert Mode)
+  const [customerName, setCustomerName] = useState(
+    renewalSubscription?.customerName || leadToConvert?.customerName || ''
+  );
+  const [customerPhone, setCustomerPhone] = useState(
+    renewalSubscription?.customerPhone || leadToConvert?.callerPhone || ''
+  );
+  const [whatsappNumber, setWhatsappNumber] = useState(
+    renewalSubscription?.whatsappNumber || leadToConvert?.whatsappNumber || ''
+  );
   const [address, setAddress] = useState(
     linkedBooking?.address ||
+      leadToConvert?.pickupAddress ||
       (isRenewalMode ? userLocation?.address || 'On file with branch' : '')
   );
 
-  // Pet Details State (Slide 2 — Auto-filled in Renewal Mode)
-  const [petName, setPetName] = useState(renewalSubscription?.petName || '');
+  // Pet Details State (Slide 2 — Auto-filled in Renewal or Lead Convert Mode)
+  const [petName, setPetName] = useState(
+    renewalSubscription?.petName || leadToConvert?.petName || ''
+  );
   const [petType, setPetType] = useState<'Dog' | 'Cat' | 'Bird' | 'Other'>(
-    linkedBooking?.petType || 'Dog'
+    linkedBooking?.petType || leadToConvert?.petType || 'Dog'
   );
   const [petBreed, setPetBreed] = useState(linkedBooking?.petBreed || '');
   const [petAge, setPetAge] = useState(linkedBooking?.petAge || '');
@@ -588,6 +614,7 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
         paymentReference: paymentReference.trim(),
         paymentDate,
         paymentVerified: true,
+        ...(leadToConvert ? { leadId: leadToConvert.id } : {}),
         ...(paymentNotes.trim() ? { notes: paymentNotes.trim() } : {}),
       };
 
@@ -728,6 +755,35 @@ export const CustomerBookingForm: React.FC<CustomerBookingProps> = ({
             >
               <X className="w-3.5 h-3.5" />
               <span>Switch to New Booking</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Active Lead Conversion Context Banner */}
+      {isLeadConvertMode && leadToConvert && (
+        <div className="bg-[#EFF6FF] border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs">
+            <div className="font-extrabold text-[#1E293B] flex flex-wrap items-center gap-2">
+              <span>Converting Voice AI / SEO Lead ({leadToConvert.seoSourceLabel})</span>
+              <span className="font-mono text-[10px] bg-white border border-blue-200 text-[#2563EB] px-2 py-0.5 rounded-full">
+                {leadToConvert.visitMode.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <p className="text-[#475569] mt-0.5">
+              Caller details auto-filled from inbound lead ({leadToConvert.callerPhone}). Once
+              payment is verified and the bill is issued, this lead will automatically be marked{' '}
+              <strong>BOOKED</strong>.
+            </p>
+          </div>
+          {onCancelLeadConvert && (
+            <button
+              type="button"
+              onClick={onCancelLeadConvert}
+              className="min-h-[36px] px-3 py-1.5 bg-white hover:bg-blue-50 text-[#1E293B] border border-blue-200 rounded-xl text-xs font-bold inline-flex items-center space-x-1.5 cursor-pointer shrink-0 self-start sm:self-center"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Clear Lead</span>
             </button>
           )}
         </div>

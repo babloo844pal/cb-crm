@@ -7,14 +7,21 @@ import type {
   CustomerBooking,
   ImportCommitResponse,
   ImportValidationResponse,
+  LeadRecord,
+  LeadStatus,
+  LeadVisitMode,
   Location,
   NamePlateSubscription,
   PublicBillRecord,
   RenewSubscriptionInput,
   RevenueStats,
+  SeoNumberRecord,
   ServiceItem,
   ServiceType,
   SubscriptionStatus,
+  VoiceRoutingMode,
+  CallOutcome,
+  CallSentiment,
 } from './types';
 
 export class ApiError extends Error {
@@ -63,6 +70,8 @@ export interface BootstrapPayload {
   subscriptions: NamePlateSubscription[];
   auditLogs: AuditLog[];
   users: AppUser[];
+  seoNumbers: SeoNumberRecord[];
+  leads: LeadRecord[];
   stats: RevenueStats;
 }
 
@@ -89,6 +98,7 @@ export interface CreateBookingInput {
   paymentVerified: true;
   cremationDisposition?: string;
   cremationWitness?: boolean;
+  leadId?: string;
   notes?: string;
 }
 
@@ -418,5 +428,159 @@ export const apiClient = {
       );
     }
     return payload as ImportCommitResponse;
+  },
+
+  // --- Voice AI CRM: SEO Numbers & Leads Inbox ---
+  createSeoNumber(input: {
+    label: string;
+    seoSource: string;
+    publishedPhone: string;
+    virtualDid?: string;
+    locationId: string;
+    siteMapUrl?: string;
+    managerEscalationPhone: string;
+    ambulanceDispatchPhone?: string;
+    voiceMode?: VoiceRoutingMode;
+    active?: boolean;
+  }) {
+    return requestJson<{ seoNumber: SeoNumberRecord }>('/api/seo-numbers', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateSeoNumber(
+    id: string,
+    input: {
+      label?: string;
+      seoSource?: string;
+      publishedPhone?: string;
+      virtualDid?: string | null;
+      locationId?: string;
+      siteMapUrl?: string | null;
+      managerEscalationPhone?: string;
+      ambulanceDispatchPhone?: string | null;
+      voiceMode?: VoiceRoutingMode;
+      active?: boolean;
+    }
+  ) {
+    return requestJson<{ seoNumber: SeoNumberRecord }>(
+      `/api/seo-numbers/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  deleteSeoNumber(id: string) {
+    return requestJson<{ deleted: boolean; id: string }>(
+      `/api/seo-numbers/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  createLead(input: {
+    locationId?: string;
+    seoNumberId?: string;
+    callerPhone: string;
+    whatsappNumber?: string;
+    customerName?: string;
+    petName?: string;
+    petType?: 'Dog' | 'Cat' | 'Bird' | 'Other';
+    serviceInterest?: ServiceType;
+    visitMode?: LeadVisitMode;
+    languageDetected?: string;
+    quotedAmount?: number;
+    pickupAddress?: string;
+    pickupLatitude?: number;
+    pickupLongitude?: number;
+    pickupMapUrl?: string;
+    sentiment?: CallSentiment;
+    escalatedToHuman?: boolean;
+    escalationReason?: string;
+    outcome?: CallOutcome;
+    durationSeconds?: number;
+    aiSummary?: string;
+    transcript?: string;
+    notes?: string;
+  }) {
+    return requestJson<{ lead: LeadRecord }>('/api/leads', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateLead(
+    id: string,
+    input: {
+      customerName?: string;
+      petName?: string;
+      petType?: 'Dog' | 'Cat' | 'Bird' | 'Other' | null;
+      serviceInterest?: ServiceType | null;
+      visitMode?: LeadVisitMode;
+      quotedAmount?: number | null;
+      pickupAddress?: string;
+      pickupLatitude?: number | null;
+      pickupLongitude?: number | null;
+      pickupMapUrl?: string | null;
+      status?: LeadStatus;
+      escalatedToHuman?: boolean;
+      escalationReason?: string;
+      markSitePinSent?: boolean;
+      markAmbulanceDispatched?: boolean;
+      notes?: string;
+    }
+  ) {
+    return requestJson<{ lead: LeadRecord }>(`/api/leads/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  simulateVoiceWebhook(input: {
+    eventType:
+      | 'CALL_STARTED'
+      | 'CALL_COMPLETED'
+      | 'HUMAN_ESCALATED'
+      | 'AMBULANCE_PIN_RECEIVED'
+      | 'WHATSAPP_SENT';
+    externalCallId?: string;
+    callerPhone: string;
+    dialedNumber?: string;
+    locationId?: string;
+    customerName?: string;
+    petName?: string;
+    petType?: 'Dog' | 'Cat' | 'Bird' | 'Other';
+    serviceInterest?: ServiceType;
+    visitMode?: LeadVisitMode;
+    languageDetected?: string;
+    quotedAmount?: number;
+    pickupAddress?: string;
+    pickupLatitude?: number;
+    pickupLongitude?: number;
+    durationSeconds?: number;
+    outcome?: CallOutcome;
+    sentiment?: CallSentiment;
+    escalatedToHuman?: boolean;
+    escalationReason?: string;
+    aiSummary?: string;
+    transcript?: string;
+  }) {
+    return requestJson<{
+      lead: LeadRecord;
+      routing: {
+        locationId: string;
+        branchName: string;
+        siteMapUrl: string | null;
+        managerEscalationPhone: string;
+        ambulanceDispatchPhone: string;
+        voiceMode: VoiceRoutingMode;
+      };
+      escalationBrief: string;
+    }>('/api/voice/webhook', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
 };

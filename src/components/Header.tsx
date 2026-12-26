@@ -12,6 +12,7 @@ import {
   UserPlus,
   Receipt,
   FileSpreadsheet,
+  Headphones,
   // [DISABLED FOR NOW: Plot Map & Field Audit]
   // Tv,
   Tag,
@@ -33,6 +34,7 @@ interface HeaderProps {
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   expiringCount: number;
+  urgentLeadsCount?: number;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
   onSignOut: () => Promise<void>;
@@ -46,6 +48,7 @@ export const Header: React.FC<HeaderProps> = ({
   searchTerm,
   setSearchTerm,
   expiringCount,
+  urgentLeadsCount = 0,
   mobileMenuOpen,
   setMobileMenuOpen,
   onSignOut,
@@ -78,6 +81,7 @@ export const Header: React.FC<HeaderProps> = ({
   } else {
     navItems = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'leads', label: 'Voice AI Leads', icon: Headphones, badge: urgentLeadsCount },
       { id: 'booking', label: 'New Booking', icon: UserPlus },
       { id: 'bills', label: 'Bills & Accounting', icon: Receipt },
       // [DISABLED FOR NOW: Plot Map & Field Audit]

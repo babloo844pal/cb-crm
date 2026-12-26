@@ -18,6 +18,7 @@ import {
   serializeUser,
 } from '@/lib/server/serializers';
 import { serializeBill } from '@/lib/server/billing';
+import { serializeLead, serializeSeoNumber } from '@/lib/server/voiceAi';
 
 export async function GET(request: NextRequest) {
   try {
@@ -72,6 +73,8 @@ export async function GET(request: NextRequest) {
         subscriptions: [],
         auditLogs: [],
         users: [],
+        seoNumbers: [],
+        leads: [],
         stats: {
           todayCollection: 0,
           sevenDaysCollection: 0,
@@ -88,34 +91,53 @@ export async function GET(request: NextRequest) {
     }
 
     // SUPER_ADMIN, ADMIN and MANAGER get branch-scoped operational data & real DB stats
-    const [bookingsRaw, billsRaw, subscriptionsRaw, auditLogsRaw, stats, usersRaw] =
-      await Promise.all([
-        prisma.customerBooking.findMany({
-          where: locWhere,
-          orderBy: { createdAt: 'desc' },
-          take: 500,
-        }),
-        prisma.bill.findMany({
-          where: locWhere,
-          include: { lineItems: { orderBy: { sortOrder: 'asc' } } },
-          orderBy: { issuedAt: 'desc' },
-          take: 500,
-        }),
-        prisma.namePlateSubscription.findMany({
-          where: locWhere,
-          orderBy: { expiryDate: 'asc' },
-          take: 500,
-        }),
-        prisma.auditLog.findMany({
-          where: locWhere,
-          orderBy: { scannedAt: 'desc' },
-          take: 200,
-        }),
-        computeRevenueStats(scopedLocId),
-        isAdminRole(user.role)
-          ? prisma.user.findMany({ orderBy: { createdAt: 'asc' } })
-          : Promise.resolve([]),
-      ]);
+    const [
+      bookingsRaw,
+      billsRaw,
+      subscriptionsRaw,
+      auditLogsRaw,
+      stats,
+      usersRaw,
+      seoNumbersRaw,
+      leadsRaw,
+    ] = await Promise.all([
+      prisma.customerBooking.findMany({
+        where: locWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      }),
+      prisma.bill.findMany({
+        where: locWhere,
+        include: { lineItems: { orderBy: { sortOrder: 'asc' } } },
+        orderBy: { issuedAt: 'desc' },
+        take: 500,
+      }),
+      prisma.namePlateSubscription.findMany({
+        where: locWhere,
+        orderBy: { expiryDate: 'asc' },
+        take: 500,
+      }),
+      prisma.auditLog.findMany({
+        where: locWhere,
+        orderBy: { scannedAt: 'desc' },
+        take: 200,
+      }),
+      computeRevenueStats(scopedLocId),
+      isAdminRole(user.role)
+        ? prisma.user.findMany({ orderBy: { createdAt: 'asc' } })
+        : Promise.resolve([]),
+      prisma.seoNumber.findMany({
+        where: locWhere,
+        include: { location: { select: { name: true, code: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.lead.findMany({
+        where: locWhere,
+        include: { callLogs: { orderBy: { startedAt: 'desc' }, take: 5 } },
+        orderBy: { lastCallAt: 'desc' },
+        take: 250,
+      }),
+    ]);
 
     return jsonNoStore({
       user,
@@ -127,6 +149,8 @@ export async function GET(request: NextRequest) {
       subscriptions: subscriptionsRaw.map(serializeSubscription),
       auditLogs: auditLogsRaw.map(serializeAuditLog),
       users: usersRaw.map(serializeUser),
+      seoNumbers: seoNumbersRaw.map(serializeSeoNumber),
+      leads: leadsRaw.map(serializeLead),
       stats,
     });
   } catch (err) {
