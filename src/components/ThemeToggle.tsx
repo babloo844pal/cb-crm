@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { Sun, Moon } from 'lucide-react';
 
 interface ThemeToggleProps {
@@ -8,45 +8,49 @@ interface ThemeToggleProps {
   className?: string;
 }
 
+function subscribeTheme(callback: () => void) {
+  window.addEventListener('theme-change', callback);
+  return () => window.removeEventListener('theme-change', callback);
+}
+
+function getThemeSnapshot(): boolean {
+  return document.documentElement.classList.contains('dark');
+}
+
+function getServerSnapshot(): boolean | null {
+  return null;
+}
+
 export const ThemeToggle: React.FC<ThemeToggleProps> = ({ showLabel = false, className = '' }) => {
-  const [isDark, setIsDark] = useState<boolean>(false);
-  const [mounted, setMounted] = useState<boolean>(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const updateThemeState = () => {
-      const isDarkMode = document.documentElement.classList.contains('dark');
-      setIsDark(isDarkMode);
-    };
-
-    updateThemeState();
-
-    window.addEventListener('theme-change', updateThemeState);
-    return () => window.removeEventListener('theme-change', updateThemeState);
-  }, []);
+  const isDark = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerSnapshot);
 
   const toggleTheme = () => {
     const nextDark = !isDark;
-    setIsDark(nextDark);
 
     if (nextDark) {
       document.documentElement.classList.add('dark');
       try {
         localStorage.setItem('theme', 'dark');
-      } catch (e) {}
+      } catch {
+        // Ignore storage errors in private mode
+      }
     } else {
       document.documentElement.classList.remove('dark');
       try {
         localStorage.setItem('theme', 'light');
-      } catch (e) {}
+      } catch {
+        // Ignore storage errors in private mode
+      }
     }
 
     window.dispatchEvent(new Event('theme-change'));
   };
 
-  if (!mounted) {
+  if (isDark === null) {
     return (
-      <div className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E2E8F0] ${className}`}>
+      <div
+        className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E2E8F0] ${className}`}
+      >
         <div className="w-4 h-4 rounded-full bg-slate-200 animate-pulse" />
       </div>
     );
@@ -69,9 +73,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ showLabel = false, cla
       ) : (
         <Moon className="w-4 h-4 text-[#2563EB] shrink-0 transition-transform duration-200 hover:-rotate-12" />
       )}
-      {showLabel && (
-        <span>{isDark ? 'Light Theme' : 'Dark Theme'}</span>
-      )}
+      {showLabel && <span>{isDark ? 'Light Theme' : 'Dark Theme'}</span>}
     </button>
   );
 };

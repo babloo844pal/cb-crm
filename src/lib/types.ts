@@ -1,6 +1,22 @@
 export type SubscriptionStatus = 'ACTIVE' | 'EXPIRED' | 'EXPIRING_SOON' | 'ALLOTTED_TODAY' | 'RENEWED_TODAY' | 'UNAUTHORIZED' | 'PENDING_RENEWAL';
-export type UserRole = 'ADMIN' | 'MANAGER' | 'OPERATOR';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'OPERATOR';
 export type ServiceType = 'BURIAL' | 'CREMATION';
+export type PaymentMethod = 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+
+export interface RenewSubscriptionInput {
+  durationMonths: number;
+  billedAmount: number;
+  discountAmount?: number;
+  paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  paymentDate: string;
+  paymentVerified: true;
+  notes?: string;
+}
+
+export function isAdminRole(role?: UserRole | null): boolean {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN';
+}
 
 export interface Location {
   id: string;
@@ -145,4 +161,206 @@ export interface RevenueStats {
   expiringIn7Days: number;
   expiringIn15Days: number;
   expiringIn30Days: number;
+}
+
+export type BillSourceType = 'BOOKING' | 'RENEWAL';
+export type BillStatus = 'PAID' | 'CANCELLED';
+
+export interface BillLineItem {
+  id: string;
+  serviceId?: string;
+  itemName: string;
+  itemCategory: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  sortOrder: number;
+}
+
+export interface BillRecord {
+  id: string;
+  billNumber: string;
+  financialYear: string;
+  sourceType: BillSourceType;
+  status: BillStatus;
+  locationId: string;
+  locationName: string;
+  locationCode: string;
+  locationAddress: string;
+  locationPhone: string;
+  bookingId?: string;
+  subscriptionId?: string;
+  renewalId?: string;
+  customerName: string;
+  customerPhone: string;
+  whatsappNumber: string;
+  customerEmail?: string;
+  customerAddress: string;
+  petName: string;
+  petType: string;
+  petBreed?: string;
+  serviceType?: ServiceType;
+  tagSerial?: string;
+  qrCodeUrl?: string;
+  comboPackageName?: string;
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  amountInWords: string;
+  paymentMethod: 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+  billDate: string;
+  issuedAt: string;
+  issuedByStaff: string;
+  notes?: string;
+  publicToken: string;
+  whatsappSentAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  cancelledByStaff?: string;
+  lineItems: BillLineItem[];
+}
+
+export interface PublicBillRecord {
+  billNumber: string;
+  financialYear: string;
+  sourceType: BillSourceType;
+  status: BillStatus;
+  locationName: string;
+  locationCode: string;
+  locationAddress: string;
+  locationPhone: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  petName: string;
+  petType: string;
+  petBreed?: string;
+  serviceType?: ServiceType;
+  tagSerial?: string;
+  qrCodeUrl?: string;
+  comboPackageName?: string;
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  amountInWords: string;
+  paymentMethod: 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+  billDate: string;
+  issuedAt: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  lineItems: BillLineItem[];
+}
+
+export interface BillingSummaryStats {
+  totalBills: number;
+  paidBills: number;
+  cancelledBills: number;
+  grossSubtotal: number;
+  totalDiscount: number;
+  netCollected: number;
+  cashCollected: number;
+  digitalCollected: number;
+}
+
+export interface DateWiseAccountingRow {
+  date: string;
+  billCount: number;
+  cashAmount: number;
+  digitalAmount: number;
+  discountAmount: number;
+  totalCollected: number;
+}
+
+export interface LocationWiseAccountingRow {
+  locationId: string;
+  locationName: string;
+  locationCode: string;
+  billCount: number;
+  cashAmount: number;
+  digitalAmount: number;
+  totalCollected: number;
+}
+
+export interface ServiceWiseAccountingRow {
+  serviceKey: string;
+  itemName: string;
+  itemCategory: string;
+  quantitySold: number;
+  billCount: number;
+  grossAmount: number;
+  estimatedNetAmount: number;
+}
+
+export interface BillsAccountingResponse {
+  bills: BillRecord[];
+  summary: BillingSummaryStats;
+  dateWise: DateWiseAccountingRow[];
+  locationWise: LocationWiseAccountingRow[];
+  serviceWise: ServiceWiseAccountingRow[];
+}
+
+export type ImportRowStatus = 'VALID' | 'DUPLICATE' | 'ERROR';
+
+export interface ImportPreviewRow {
+  rowNumber: number;
+  status: ImportRowStatus;
+  errors: string[];
+  warnings: string[];
+  bookingDate: string;
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  serviceType: ServiceType;
+  customerName: string;
+  customerPhone: string;
+  petName: string;
+  petType: 'Dog' | 'Cat' | 'Bird' | 'Other';
+  packageLabel: string;
+  hasNamePlate: boolean;
+  namePlateExpiryDate?: string;
+  existingTagSerial?: string;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  address: string;
+  oldReceiptRef?: string;
+  notes?: string;
+}
+
+export interface ImportValidationResponse {
+  mode: 'preview';
+  fileName: string;
+  summary: {
+    totalRows: number;
+    validRows: number;
+    duplicateRows: number;
+    errorRows: number;
+    namePlatesCount: number;
+    totalAmount: number;
+  };
+  rows: ImportPreviewRow[];
+}
+
+export interface ImportCommitResponse {
+  mode: 'commit';
+  fileName: string;
+  summary: {
+    totalRows: number;
+    importedCount: number;
+    subscriptionsCreated: number;
+    billsGenerated: number;
+    duplicatesSkipped: number;
+    errorsSkipped: number;
+    totalAmountImported: number;
+  };
+  importedRecords: {
+    rowNumber: number;
+    billNumber: string;
+    customerName: string;
+    petName: string;
+    bookingDate: string;
+    totalAmount: number;
+    tagSerial?: string;
+    expiryDate?: string;
+  }[];
+  skippedRows: ImportPreviewRow[];
 }

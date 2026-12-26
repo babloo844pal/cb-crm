@@ -1,19 +1,22 @@
 'use client';
 
 import React from 'react';
-import { AppUser, Location } from '../lib/types';
+import Image from 'next/image';
+import { AppUser, Location, isAdminRole } from '../lib/types';
 import {
   LayoutDashboard,
   UserPlus,
-  Tv,
+  Receipt,
+  FileSpreadsheet,
+  // [DISABLED FOR NOW: Plot Map & Field Audit]
+  // Tv,
   Tag,
-  ShieldCheck,
+  // ShieldCheck,
   Package,
   Users,
   Building2,
   LucideIcon,
   X,
-  HeartHandshake,
   Lock,
 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
@@ -54,7 +57,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileMenuOpen,
   setMobileMenuOpen,
 }) => {
-  const isAdmin = currentUser.role === 'ADMIN';
+  const isSuperAdmin = currentUser.role === 'SUPER_ADMIN';
+  const isAdmin = isAdminRole(currentUser.role);
   const isManager = currentUser.role === 'MANAGER';
   const isOperator = currentUser.role === 'OPERATOR';
 
@@ -62,10 +66,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const menuGroups: MenuGroup[] = [];
 
   if (isOperator) {
-    // Operator can ONLY attend New Booking functionality
+    // Operator has Front Desk overview + New Booking intake
     menuGroups.push({
       title: 'FRONT DESK',
       items: [
+        { id: 'dashboard', label: 'Front Desk', icon: LayoutDashboard },
         { id: 'booking', label: 'New Customer Booking', icon: UserPlus, highlight: true },
       ],
     });
@@ -76,15 +81,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'booking', label: 'New Customer Booking', icon: UserPlus },
-        { id: 'cinema-plots', label: 'Plot Map', icon: Tv, highlight: true },
+        { id: 'import', label: 'Import Past Data', icon: FileSpreadsheet },
+        // [DISABLED FOR NOW: Plot Map hidden until physical plot layout is introduced]
+        // { id: 'cinema-plots', label: 'Plot Map', icon: Tv, highlight: true },
       ],
     });
 
     menuGroups.push({
-      title: 'SUBSCRIPTIONS & AUDIT',
+      // title: 'SUBSCRIPTIONS & AUDIT',
+      title: 'BILLING & SUBSCRIPTIONS',
       items: [
+        { id: 'bills', label: 'Bills & Accounting', icon: Receipt, highlight: true },
         { id: 'subscriptions', label: 'Name Plate Subscriptions', icon: Tag, badge: expiringCount },
-        { id: 'audit', label: 'Supervisor Field Audit', icon: ShieldCheck },
+        // [DISABLED FOR NOW: Field Audit hidden for future use]
+        // { id: 'audit', label: 'Supervisor Field Audit', icon: ShieldCheck },
       ],
     });
 
@@ -130,18 +140,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="p-5 border-b border-[#E2E8F0] flex items-center justify-between">
             <button
               type="button"
-              onClick={() => handleSelectTab(isOperator ? 'booking' : 'dashboard')}
+              onClick={() => handleSelectTab('dashboard')}
               className="flex items-center space-x-3 text-left cursor-pointer group"
             >
-              <div className="w-10 h-10 rounded-xl bg-[#2563EB] group-hover:bg-[#1D4ED8] flex items-center justify-center text-white shadow-sm transition-colors duration-200">
-                <HeartHandshake className="w-5 h-5" aria-hidden="true" />
+              <div className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] flex items-center justify-center p-1 shadow-sm shrink-0 transition-colors duration-200">
+                <Image
+                  src="/icons/logo.png"
+                  alt="Peaceful Paws CRM Logo"
+                  width={32}
+                  height={32}
+                  unoptimized
+                  className="w-8 h-8 object-contain"
+                />
               </div>
               <div>
                 <h1 className="font-bold text-[#1E293B] text-sm leading-tight">
                   Peaceful Paws CRM
                 </h1>
                 <span className="text-[11px] font-medium text-[#475569]">
-                  {isAdmin
+                  {isSuperAdmin
+                    ? 'Super Admin Scope'
+                    : isAdmin
                     ? 'Global Admin Scope'
                     : isManager
                     ? 'Branch Manager Scope'
@@ -264,17 +283,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-center space-x-1 mt-1">
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
-                    currentUser.role === 'ADMIN'
+                    currentUser.role === 'SUPER_ADMIN'
+                      ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                      : currentUser.role === 'ADMIN'
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : currentUser.role === 'MANAGER'
                       ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200'
                       : 'bg-amber-50 text-amber-800 border border-amber-200'
                   }`}
                 >
-                  {currentUser.role}
+                  {currentUser.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : currentUser.role}
                 </span>
                 <span className="text-[11px] text-[#475569] truncate">
-                  {currentUser.role === 'ADMIN' ? 'Global Admin' : assignedLoc?.name || 'Operator'}
+                  {isSuperAdmin
+                    ? 'Super Admin'
+                    : isAdmin
+                    ? 'Global Admin'
+                    : assignedLoc?.name || 'Operator'}
                 </span>
               </div>
             </div>
