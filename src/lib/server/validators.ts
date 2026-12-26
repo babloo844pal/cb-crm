@@ -133,12 +133,29 @@ export const createBookingSchema = z
     selectedComboPackageId: z.string().trim().min(1).max(64).optional(),
     selectedServiceIds: z.array(z.string().trim().min(1).max(64)).max(25).optional(),
     paymentMethod: z.enum(['QR_CODE', 'CASH', 'WHATSAPP_PAY_LINK', 'ONLINE_UPI']),
+    paymentReference: z.string().trim().max(120).optional().default(''),
+    paymentDate: z
+      .string()
+      .trim()
+      .regex(isoDateRegex, 'Payment date must be in YYYY-MM-DD format')
+      .optional(),
+    paymentVerified: z.literal(true, {
+      error: 'Payment details must be verified before issuing the official bill',
+    }),
     cremationDisposition: z.string().trim().max(200).optional(),
     cremationWitness: z.boolean().optional(),
     notes: z.string().trim().max(600).optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
+    if (data.paymentMethod !== 'CASH' && data.paymentReference.trim().length < 4) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          'Transaction Reference / UTR number (minimum 4 characters) is required to verify digital payments',
+        path: ['paymentReference'],
+      });
+    }
     // [DISABLED FOR NOW: Physical plot structure is not used; manage Name Plates without Plot Map]
     /*
     if (data.serviceType === 'BURIAL') {

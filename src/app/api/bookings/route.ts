@@ -214,16 +214,26 @@ export async function POST(request: NextRequest) {
       }
 
       const todayStr = getTodayIsoDate();
+      const effectiveBillDate = input.paymentDate || todayStr;
       const bookingId = makeId('BKG', 4);
       const normalizedWhatsapp = (input.whatsappNumber || input.customerPhone).trim();
 
-      const notes =
-        input.notes ||
+      const cleanPaymentRef = (input.paymentReference || '').trim();
+      const baseNotes =
+        input.notes?.trim() ||
         (input.serviceType === 'CREMATION'
           ? `Cremation Ceremony • ${input.cremationDisposition || 'Ceramic Keepsake Urn'} • ${
               input.cremationWitness ? 'Family Attending Viewing Room' : 'Direct Incineration'
             }`
-          : null);
+          : '');
+      const noteParts: string[] = [];
+      if (cleanPaymentRef) {
+        noteParts.push(`Payment Ref: ${cleanPaymentRef}`);
+      }
+      if (baseNotes) {
+        noteParts.push(baseNotes);
+      }
+      const notes = noteParts.length > 0 ? noteParts.join(' • ').slice(0, 600) : null;
 
       let subId: string | undefined;
       let tagSerial: string | undefined;
@@ -233,7 +243,7 @@ export async function POST(request: NextRequest) {
       if (hasNamePlate) {
         subId = makeId('SUB', 4);
         tagSerial = `NPT-${crypto.randomInt(10000, 99999)}`;
-        expiryDate = addYearsIsoDate(todayStr, 1);
+        expiryDate = addYearsIsoDate(effectiveBillDate, 1);
 
         const qrPayload = JSON.stringify({
           tagSerial,
@@ -281,7 +291,7 @@ export async function POST(request: NextRequest) {
         discountAmount,
         totalAmount,
         paymentMethod: input.paymentMethod,
-        billDate: todayStr,
+        billDate: effectiveBillDate,
         issuedByUserId: user.uid,
         issuedByStaff: user.displayName,
         notes,
@@ -311,7 +321,7 @@ export async function POST(request: NextRequest) {
           totalAmount,
           paymentMethod: input.paymentMethod,
           paymentStatus: 'PAID',
-          bookingDate: todayStr,
+          bookingDate: effectiveBillDate,
           hasNamePlate,
           createdByUserId: user.uid,
           createdByStaff: user.displayName,
@@ -337,7 +347,7 @@ export async function POST(request: NextRequest) {
             plotSector,
             plotNumber,
             amountPaid: namePlatePrice,
-            allotmentDate: todayStr,
+            allotmentDate: effectiveBillDate,
             expiryDate,
             status: 'ALLOTTED_TODAY',
           },

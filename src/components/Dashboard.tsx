@@ -51,6 +51,7 @@ interface DashboardProps {
   onSelectLocationFromDashboard?: (locationId: string) => void;
   onViewBill?: (bill: BillRecord) => void;
   onLogReminder?: (subId: string) => Promise<void>;
+  onStartRenewal?: (sub: NamePlateSubscription) => void;
 }
 
 const PERIOD_OPTIONS: { key: PeriodKey; label: string; shortLabel: string; days: number }[] = [
@@ -118,6 +119,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onSelectLocationFromDashboard,
   onViewBill,
   onLogReminder,
+  onStartRenewal,
 }) => {
   const [period, setPeriod] = useState<PeriodKey>('7d');
   const [hoveredBarDate, setHoveredBarDate] = useState<string | null>(null);
@@ -924,7 +926,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            openSubscriptionsWithFilter(isOverdue ? 'EXPIRED' : '15d')
+                            onStartRenewal
+                              ? onStartRenewal(sub)
+                              : openSubscriptionsWithFilter(isOverdue ? 'EXPIRED' : '15d')
                           }
                           className="h-8 px-2.5 rounded-lg bg-[#F8FAFC] hover:bg-[#1E293B] text-[#1E293B] hover:text-white border border-[#E2E8F0] text-[11px] font-semibold inline-flex items-center space-x-1 transition-colors cursor-pointer"
                         >

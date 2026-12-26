@@ -84,6 +84,9 @@ export interface CreateBookingInput {
   selectedComboPackageId?: string;
   selectedServiceIds?: string[];
   paymentMethod: 'QR_CODE' | 'CASH' | 'WHATSAPP_PAY_LINK' | 'ONLINE_UPI';
+  paymentReference?: string;
+  paymentDate: string;
+  paymentVerified: true;
   cremationDisposition?: string;
   cremationWitness?: boolean;
   notes?: string;

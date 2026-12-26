@@ -80,6 +80,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [subscriptionFilter, setSubscriptionFilter] = useState<SubscriptionFilterPeriod>('ALL');
+  const [pendingRenewalSub, setPendingRenewalSub] = useState<NamePlateSubscription | null>(null);
 
   const showError = (err: unknown, fallback: string) => {
     if (err instanceof ApiError && err.status === 401) {
@@ -196,6 +197,7 @@ export default function Home() {
       setBookings([]);
       setBills([]);
       setActiveBillModal(null);
+      setPendingRenewalSub(null);
       setSubscriptions([]);
       // [DISABLED FOR NOW: Field Audit]
       // setAuditLogs([]);
@@ -277,6 +279,7 @@ export default function Home() {
   const handleRenewSubscription = async (subId: string, input: RenewSubscriptionInput) => {
     try {
       const res = await apiClient.renewSubscription(subId, input);
+      setPendingRenewalSub(null);
       await refreshCurrentScope();
       if (res.bill) {
         setActiveBillModal(res.bill);
@@ -287,6 +290,11 @@ export default function Home() {
       }
       throw err;
     }
+  };
+
+  const handleStartRenewalOnBillingScreen = (sub: NamePlateSubscription) => {
+    setPendingRenewalSub(sub);
+    setActiveTab('booking');
   };
 
   const handleLogBillWhatsapp = async (billId: string) => {
@@ -480,6 +488,9 @@ export default function Home() {
     ) {
       return;
     }
+    if (tab !== 'booking') {
+      setPendingRenewalSub(null);
+    }
     if (tab === 'subscriptions' && activeTab !== 'subscriptions') {
       setSubscriptionFilter('ALL');
     }
@@ -561,6 +572,7 @@ export default function Home() {
                   onNavigateSubscriptions={handleNavigateSubscriptions}
                   onViewBill={(bill) => setActiveBillModal(bill)}
                   onLogReminder={handleLogReminder}
+                  onStartRenewal={handleStartRenewalOnBillingScreen}
                   onSelectLocationFromDashboard={(locId) => {
                     if (isAdminRole(currentUser.role)) {
                       setSelectedLocationFilter(locId);
@@ -571,9 +583,14 @@ export default function Home() {
 
               {effectiveTab === 'booking' && locations.length > 0 && (
                 <CustomerBookingForm
+                  key={pendingRenewalSub ? `renew-${pendingRenewalSub.id}` : 'new-booking'}
                   onCreateBooking={handleCreateBooking}
+                  onRenewSubscription={handleRenewSubscription}
+                  renewalSubscription={pendingRenewalSub}
+                  onCancelRenewal={() => setPendingRenewalSub(null)}
                   onOpenBill={(bill) => setActiveBillModal(bill)}
                   existingBookings={bookings}
+                  bills={bills}
                   setActiveTab={handleTabChange}
                   services={services.filter((s) => s.active !== false)}
                   combos={combos.filter((c) => c.active !== false)}
@@ -619,7 +636,7 @@ export default function Home() {
                   subscriptions={filteredSubscriptions}
                   services={services}
                   bills={bills}
-                  onRenew={handleRenewSubscription}
+                  onStartRenewal={handleStartRenewalOnBillingScreen}
                   onLogReminder={handleLogReminder}
                   onViewBill={(bill) => setActiveBillModal(bill)}
                   initialFilterPeriod={subscriptionFilter}
